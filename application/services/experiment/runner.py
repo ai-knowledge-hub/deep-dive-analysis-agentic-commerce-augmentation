@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from typing import Literal
 from typing import Any, Dict, List, Optional
 
 from application.ports.deps import AppDeps
+from application.services.experiment.retrieval_evidence import (
+    _build_retrieval_payload,
+    _extract_retrieval_candidates,
+    require_retrieval_evidence,
+)
 from application.services.simulation.service import SimulationService
 from application.services.simulation.runner import run_simulation
 from application.services.experiment.brand_belief_service import BrandBeliefService
@@ -20,6 +24,8 @@ from application.services.experiment.pairwise_judge import judge_pairwise
 from application.services.loop.belief_update_service import BeliefUpdateService, clamp
 from domain.simulation.ranking import score_for_product
 from domain.simulation.types import SimulationProduct
+from domain.conversation.research_failure import ResearchFailure
+from domain.workflow.provider_errors import ProviderExecutionBlocked
 from shared.config.env import settings
 
 
@@ -78,10 +84,6 @@ class ExperimentRunner:
         competitor_policy = experiment.get("competitor_policy") or {}
         competitor_client_ids = competitor_policy.get("competitor_client_ids")
 
-        self._deps.experiments.update_experiment(
-            experiment_id=experiment_id, client_id=client_id, status="running"
-        )
-
         runs_payload: List[Dict[str, Any]] = []
         normalized_execution_mode = _normalize_execution_mode(execution_mode)
         frozen_snapshot_version: Optional[int] = None
@@ -107,6 +109,9 @@ class ExperimentRunner:
                         "Run the control variant first."
                     )
         retrieval_backed_runs = 0
+        self._deps.experiments.update_experiment(
+            experiment_id=experiment_id, client_id=client_id, status="running"
+        )
         retrieval_fallback_runs = 0
         wins = 0
         wins_keyword = 0
@@ -410,24 +415,14 @@ class ExperimentRunner:
         if not experiment_id or not battery_id:
             return 0, {}
         current_version = int(experiment.get("protocol_snapshot_version") or 0)
-        expected_query_ids = {str(item.get("id") or "") for item in enabled_queries}
         if current_version > 0:
-            existing_rows = self._deps.experiment_retrieval_snapshots.list_snapshots(
+            # Frozen history is never silently refreshed or repaired. Validate
+            # it before any new research, baseline, or variant execution.
+            return current_version, self._load_snapshot_candidates(
                 experiment_id=experiment_id,
                 snapshot_version=current_version,
-                limit=max(2000, len(expected_query_ids) * 3),
+                enabled_queries=enabled_queries,
             )
-            existing_query_ids = {
-                str(row.get("query_id") or "")
-                for row in existing_rows
-                if row.get("query_id")
-            }
-            if expected_query_ids.issubset(existing_query_ids):
-                return current_version, self._load_snapshot_candidates(
-                    experiment_id=experiment_id,
-                    snapshot_version=current_version,
-                    enabled_queries=enabled_queries,
-                )
 
         next_version = (
             max(
@@ -443,6 +438,7 @@ class ExperimentRunner:
         )
 
         candidates_by_query: Dict[str, List[Dict[str, Any]]] = {}
+        payloads = []
         for query in enabled_queries:
             query_text = str(query.get("query_text") or "")
             query_id = str(query.get("id") or "")
@@ -455,6 +451,14 @@ class ExperimentRunner:
                 ),
                 retrieval_max_results=retrieval_max_results,
             )
+            candidates_by_query[query_id] = require_retrieval_evidence(
+                retrieval_payload
+            )
+            payloads.append((query_id, retrieval_payload))
+
+        # Research failure for a later query must not persist earlier partial
+        # snapshots or advertise a frozen protocol.
+        for query_id, retrieval_payload in payloads:
             self._deps.experiment_retrieval_snapshots.create_snapshot(
                 experiment_id=experiment_id,
                 battery_id=battery_id,
@@ -462,7 +466,6 @@ class ExperimentRunner:
                 snapshot_version=next_version,
                 retrieval=retrieval_payload,
             )
-            candidates_by_query[query_id] = retrieval_payload.get("candidates") or []
 
         self._deps.experiments.update_experiment(
             experiment_id=experiment_id,
@@ -491,18 +494,15 @@ class ExperimentRunner:
         result: Dict[str, List[Dict[str, Any]]] = {}
         for row in rows:
             query_id = str(row.get("query_id") or "")
-            if query_id not in query_ids or query_id in result:
+            if query_id not in query_ids:
                 continue
-            retrieval = row.get("retrieval") or {}
-            candidates = retrieval.get("candidates")
-            if isinstance(candidates, list):
-                result[query_id] = [
-                    item for item in candidates if isinstance(item, dict)
-                ]
-            else:
-                result[query_id] = []
-        for query_id in query_ids:
-            result.setdefault(query_id, [])
+            if query_id in result:
+                raise ValueError(
+                    "Frozen retrieval evidence has duplicate query coverage"
+                )
+            result[query_id] = require_retrieval_evidence(row.get("retrieval"))
+        if set(result) != query_ids:
+            raise ValueError("Frozen retrieval evidence is missing enabled queries")
         return result
 
     def _safe_run_research(
@@ -513,7 +513,7 @@ class ExperimentRunner:
         user_id: Optional[str],
     ) -> Dict[str, Any]:
         try:
-            return self._deps.run_research(
+            research = self._deps.run_research(
                 query=query_text,
                 goals=[query_text],
                 context=(
@@ -523,8 +523,19 @@ class ExperimentRunner:
                 client_id=client_id,
                 user_id=user_id,
             )
+        except (ResearchFailure, ProviderExecutionBlocked):
+            raise
         except Exception:
-            return {}
+            # Preserve a safe cause instead of replacing dependency failure
+            # with an empty bundle and a misleading candidate-quality error.
+            raise ResearchFailure() from None
+        if isinstance(research, dict) and research.get("execution_blocked") == {
+            "code": "provider_accounting_pending"
+        }:
+            raise ProviderExecutionBlocked() from None
+        if isinstance(research, dict) and research.get("failure"):
+            raise ResearchFailure(research["failure"]) from None
+        return research
 
     def _has_control_baseline_for_snapshot(
         self, *, experiment_id: str, snapshot_version: Optional[int]
@@ -1349,113 +1360,6 @@ def _normalize_execution_mode(mode: str | None) -> str:
     if (mode or "").strip().lower() == "retrieval_backed":
         return "retrieval_backed"
     return "simulation"
-
-
-def _extract_retrieval_candidates(
-    *, research: Dict[str, Any] | None, limit: int
-) -> List[Dict[str, Any]]:
-    candidates: List[Dict[str, Any]] = []
-    seen: set[str] = set()
-
-    insights = []
-    tool_outputs = []
-    if isinstance(research, dict):
-        raw_insights = research.get("insights")
-        if isinstance(raw_insights, list):
-            insights = [item for item in raw_insights if isinstance(item, dict)]
-        raw_tool_outputs = research.get("tool_outputs")
-        if isinstance(raw_tool_outputs, list):
-            tool_outputs = [item for item in raw_tool_outputs if isinstance(item, dict)]
-
-    def _append_candidate(
-        *,
-        name: Any,
-        description: Any,
-        url: Any,
-        source: Any,
-        price: Any = None,
-    ) -> None:
-        name_val = str(name or "").strip()
-        if not name_val:
-            return
-        desc_val = str(description or name_val).strip()
-        url_val = str(url or "").strip() or None
-        source_val = str(source or "retrieval").strip() or "retrieval"
-        key = (url_val or f"{name_val}:{desc_val}")[:256]
-        candidate_id = f"retrieval-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:12]}"
-        if candidate_id in seen:
-            return
-        seen.add(candidate_id)
-        candidates.append(
-            {
-                "id": candidate_id,
-                "brand_id": None,
-                "name": name_val,
-                "description": desc_val,
-                "source": "retrieval",
-                "url": url_val,
-                "price": _safe_optional_float(price),
-                "confidence": 0.55,
-                "metadata": {
-                    "retrieval_source": source_val,
-                    "source_url": url_val,
-                },
-            }
-        )
-
-    for insight in insights:
-        _append_candidate(
-            name=insight.get("title") or insight.get("name"),
-            description=insight.get("summary"),
-            url=insight.get("url") or insight.get("source_url"),
-            source=insight.get("source"),
-            price=insight.get("price"),
-        )
-        if len(candidates) >= limit:
-            return candidates[:limit]
-
-    for output in tool_outputs:
-        source_name = output.get("name") or "retrieval_tool"
-        payload = output.get("output")
-        if not isinstance(payload, dict):
-            continue
-        results = payload.get("results")
-        if not isinstance(results, list):
-            continue
-        for item in results:
-            if not isinstance(item, dict):
-                continue
-            _append_candidate(
-                name=item.get("name") or item.get("title"),
-                description=item.get("snippet") or item.get("summary"),
-                url=item.get("url"),
-                source=source_name,
-                price=item.get("price"),
-            )
-            if len(candidates) >= limit:
-                return candidates[:limit]
-
-    return candidates[:limit]
-
-
-def _build_retrieval_payload(
-    *,
-    query_text: str,
-    research: Dict[str, Any] | None,
-    retrieval_max_results: int,
-) -> Dict[str, Any]:
-    candidates = _extract_retrieval_candidates(
-        research=research or {},
-        limit=retrieval_max_results,
-    )
-    return {
-        "query_text": query_text,
-        "candidate_count": len(candidates),
-        "candidates": candidates,
-        "insight_count": len(research.get("insights") or [])
-        if isinstance(research, dict)
-        else 0,
-    }
 
 
 def _is_control_variant(variant: Dict[str, Any]) -> bool:

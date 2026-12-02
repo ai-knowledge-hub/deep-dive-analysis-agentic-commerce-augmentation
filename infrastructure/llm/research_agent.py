@@ -16,6 +16,11 @@ import urllib.parse
 import re
 
 from domain.conversation import research as research_domain
+from domain.conversation.research_failure import ResearchFailure, failure_details
+from domain.workflow.provider_errors import (
+    ProviderAccountingPending,
+    ProviderExecutionBlocked,
+)
 import infrastructure.db.session.replays as replays_repo
 from infrastructure.llm.gateway import generate as generate
 from infrastructure.llm.gateway import generate_with_tools as generate_with_tools
@@ -24,6 +29,7 @@ from infrastructure.agents.tool_registry import ToolRegistry
 from shared.agents.context_manager import ContextManager, PromptBudget
 from shared.agents.replay_logger import ReplayLogger, ReplayRecord, ToolCall
 from shared.config.env import settings
+from shared.llm.session_scope import session_provider_active
 from shared.replay.versions import default_versions
 
 
@@ -150,14 +156,24 @@ def run_research(
     )
 
     response: dict
+    # The gateway routes a bound session to OpenRouter regardless of machine
+    # defaults. Keep research/tool selection consistent with that same scope;
+    # credential liveness is still checked by the client at every dispatch.
+    provider = "openrouter" if session_provider_active() else settings.llm_provider
     tool_calls: List[dict] = []
     tool_outputs: List[dict] = []
     tool_call_records: List[ToolCall] = []
+    failure = None
+    execution_blocked = None
     try:
-        if settings.llm_provider == "openrouter" and not settings.openrouter_api_key:
+        if (
+            provider == "openrouter"
+            and not session_provider_active()
+            and not settings.openrouter_api_key
+        ):
             raise RuntimeError("OpenRouter API key missing")
 
-        if settings.llm_provider == "gemini_cli":
+        if provider == "gemini_cli":
             if _gemini_cli_tools_allowed():
                 prompt = (
                     f"{prompt}\n\n"
@@ -172,7 +188,7 @@ def run_research(
             )
             # For Gemini API, run a deterministic web_fetch first so we always
             # have evidence even if no tool-calls are produced by the model.
-            if settings.llm_provider == "gemini":
+            if provider == "gemini":
                 search_exec = None
                 search_name = None
                 if _serpapi_available():
@@ -244,7 +260,10 @@ def run_research(
             tool_outputs = tool_outputs + tool_run.tool_outputs
             tool_call_records = tool_call_records + tool_run.tool_call_records
     except Exception as exc:
-        response = {"text": "", "error": str(exc)}
+        failure = failure_details(exc, stage="model_request")
+        if isinstance(exc, ProviderAccountingPending):
+            execution_blocked = {"code": "provider_accounting_pending"}
+        response = {"text": "", "error": str(ResearchFailure(failure))}
         tool_calls = (
             response.get("tool_calls", []) if isinstance(response, dict) else []
         )
@@ -257,13 +276,24 @@ def run_research(
             tool_outputs.append({"name": name, "output": execution.output})
             tool_call_records.append(execution.call)
 
-    confidence, breakdown = _estimate_confidence(
-        query=query,
-        goals=goals,
-        response=response,
-        tool_outputs=tool_outputs,
-        generate_fn=generate_fn,
-    )
+    if failure is not None:
+        # A failed primary request cannot trigger a paid confidence request.
+        confidence, detail = research_domain.estimate_confidence_heuristic(
+            query=query, goals=goals, response=response, tool_outputs=tool_outputs
+        )
+        breakdown = {
+            "heuristic": detail,
+            "llm": {"status": "skipped", "reason": "research_request_failed"},
+            "blended": confidence,
+        }
+    else:
+        confidence, breakdown = _estimate_confidence(
+            query=query,
+            goals=goals,
+            response=response,
+            tool_outputs=tool_outputs,
+            generate_fn=generate_fn,
+        )
 
     insights = research_domain.build_insights(
         response=response,
@@ -276,7 +306,14 @@ def run_research(
     replay = ReplayRecord(
         run_type="conversation.research",
         inputs={"query": query, "goals": goals, "context_used": bool(context)},
-        outputs={"confidence": confidence, "insights_count": len(insights)},
+        outputs={
+            "confidence": confidence,
+            "insights_count": len(insights),
+            "research_failure": failure,
+            "execution_blocked": execution_blocked,
+            "confidence_status": breakdown["llm"]["status"],
+            "confidence_failure": breakdown["llm"].get("failure"),
+        },
         tool_calls=tool_call_records,
         versions=default_versions(),
     )
@@ -291,13 +328,15 @@ def run_research(
         "confidence": confidence,
         "confidence_breakdown": breakdown,
         "insights": insights,
+        "failure": failure,
+        "execution_blocked": execution_blocked,
         "replay": replay.to_dict(),
     }
     if os.getenv("RESEARCH_DEBUG", "0").lower() in {"1", "true", "yes"}:
         payload["debug"] = {
             "tool_outputs": tool_outputs,
             "tool_calls": tool_calls,
-            "llm_provider": settings.llm_provider,
+            "llm_provider": provider,
         }
 
     if client_id:
@@ -358,9 +397,14 @@ def _llm_confidence(
     tool_outputs: List[dict],
     generate_fn: GenerateFn,
 ) -> tuple[float | None, dict]:
-    if settings.llm_provider == "openrouter" and not settings.openrouter_api_key:
+    provider = "openrouter" if session_provider_active() else settings.llm_provider
+    if (
+        provider == "openrouter"
+        and not session_provider_active()
+        and not settings.openrouter_api_key
+    ):
         return None, {"status": "skipped", "reason": "openrouter_api_key missing"}
-    if settings.llm_provider == "gemini" and not settings.gemini_api_key:
+    if provider == "gemini" and not settings.gemini_api_key:
         return None, {"status": "skipped", "reason": "gemini_api_key missing"}
 
     text = research_domain.extract_text(response)
@@ -369,7 +413,16 @@ def _llm_confidence(
     try:
         raw = generate_fn(prompt)
     except Exception as exc:
-        return None, {"status": "error", "reason": str(exc)}
+        failure = failure_details(exc, stage="confidence_request")
+        return None, {
+            "status": "blocked"
+            if isinstance(exc, ProviderAccountingPending)
+            else "error",
+            "reason": str(ProviderExecutionBlocked())
+            if isinstance(exc, ProviderAccountingPending)
+            else str(ResearchFailure(failure)),
+            "failure": failure,
+        }
 
     score = research_domain.parse_confidence(str(raw))
     if score is None:

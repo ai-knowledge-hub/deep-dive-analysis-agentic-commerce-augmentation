@@ -38,12 +38,14 @@ contracts in the canonical modernisation plan.
 Prefer focused tests first, followed by the applicable repository gates:
 
 ```bash
+make requirements-check
 make lint
 make arch-check
 make bloat-check
 make script-entrypoint-check
 make safety-traceability-check
 make security-traceability-check
+make docs-check
 git diff --check
 ```
 

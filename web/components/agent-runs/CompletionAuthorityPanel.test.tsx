@@ -112,6 +112,14 @@ describe("CompletionAuthorityPanel", () => {
     expect(screen.getByText("Projection").nextElementSibling).toHaveTextContent("2");
   });
 
+  it("renders the host's categorized blocker contract without crashing", () => {
+    const value = completion();
+    value.authoritative_decision!.blockers = { missing_requirement_ids: ["action-output:baseline"], missing_result_task_ids: ["baseline"], failed_task_ids: [] };
+    renderPanel(value);
+    expect(screen.getByText("missing requirement ids: action-output:baseline")).toBeInTheDocument();
+    expect(screen.getByText("missing result task ids: baseline")).toBeInTheDocument();
+  });
+
   it("never presents a stale complete decision as complete", () => {
     renderPanel(
       completion({

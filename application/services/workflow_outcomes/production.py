@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -296,10 +297,41 @@ class SequentialCompletionCoordinator:
             recorded_at=now,
             failure_code=None,
         )
+        recorded = self._store.get_evidence(
+            tenant_id=tenant_id,
+            workflow_id=workflow_id,
+            evidence_id=evidence.evidence_id,
+        )
+        if recorded is not None:
+            durable = recorded["evidence"]
+            expected = replace(
+                evidence,
+                observed_at=durable.observed_at,
+                valid_until=durable.valid_until,
+                recorded_at=durable.recorded_at,
+            )
+            if durable != expected:
+                raise OutcomeLedgerConflict("recorded action evidence changed")
+            evidence = durable
+        else:
+            self._record_action_evidence(run=run, evidence=evidence, now=now)
+        self._validate_action_result(
+            run=run,
+            action=action,
+            evidence=evidence,
+            attempt=attempt,
+            output_hash=output_hash,
+            criteria_id=criteria_id,
+            criteria_hash=criteria_hash,
+            lock_token=lock_token,
+            now=now,
+        )
+
+    def _record_action_evidence(self, *, run, evidence, now):
         evidence_write = self._service.record_evidence(
             command=_command(
-                workflow_id=workflow_id,
-                tenant_id=tenant_id,
+                workflow_id=run["id"],
+                tenant_id=run["client_id"],
                 purpose=f"evidence:{evidence.evidence_id}",
                 authority=ContractAuthority(
                     principal_id=str(run["principal_id"]),
@@ -312,6 +344,21 @@ class SequentialCompletionCoordinator:
         )
         if evidence_write["outcome"] not in {"applied", "replayed"}:
             raise OutcomeLedgerConflict(str(evidence_write.get("reason")))
+
+    def _validate_action_result(
+        self,
+        *,
+        run,
+        action,
+        evidence,
+        attempt,
+        output_hash,
+        criteria_id,
+        criteria_hash,
+        lock_token,
+        now,
+    ):
+        action_id, tenant_id, workflow_id = action["id"], run["client_id"], run["id"]
         pending = TaskResult(
             result_id=f"runtime-result:{action_id}:{output_hash}",
             schema_version=OUTCOME_SCHEMA_VERSION,

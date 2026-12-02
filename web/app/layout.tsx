@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
 import { TenantProvider } from "../components/tenant/TenantProvider";
 import { isMockAuthEnabled } from "../lib/auth-mode";
+import { AIProvidersProvider } from "../components/providers/AIProvidersProvider";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   if (isMockAuthEnabled()) {
@@ -16,7 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           />
         </head>
         <body>
-          <TenantProvider>{children}</TenantProvider>
+          <TenantProvider><AIProvidersProvider>{children}</AIProvidersProvider></TenantProvider>
         </body>
       </html>
     );
@@ -63,7 +64,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           />
         </head>
         <body>
-          <TenantProvider>{children}</TenantProvider>
+          <TenantProvider><AIProvidersProvider>{children}</AIProvidersProvider></TenantProvider>
         </body>
       </html>
     </ClerkProvider>

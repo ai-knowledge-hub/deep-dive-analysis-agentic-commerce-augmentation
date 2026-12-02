@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { isMockAuthEnabled } from "@/lib/auth-mode";
 import { createWorkspaceAssertion, type WorkspaceOperation } from "@/lib/server/operatorWorkspaceSession";
+import { providerAssertion, providerIdentity } from "@/lib/server/providerSession";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,11 +34,19 @@ export async function POST(request: Request) {
     operation === "read" ? `${root}/${encodeURIComponent(sessionId)}?client_id=${encodeURIComponent(clientId)}${before == null ? "" : `&before_turn_id=${before}`}` :
     operation === "confirm" ? `${root}/${encodeURIComponent(sessionId)}/proposals/${encodeURIComponent(proposalId)}/confirm` : `${root}/${operation}`;
   const payload = operation === "confirm" ? { client_id: clientId, proposal_digest: digest } :
-    operation === "open" ? { client_id: clientId, run_id: body.run_id } :
+    operation === "open" ? { client_id: clientId, run_id: body.run_id, reuse_existing: body.reuse_existing === true } :
     { client_id: clientId, session_id: body.session_id ?? null, experiment_id: body.experiment_id ?? null, message: body.message };
+  const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json", "X-Operator-Workspace-Assertion": assertion };
+  if (operation === "message" && body.provider_connection_id != null) {
+    const identity = providerIdentity();
+    if (!identity || typeof body.provider_connection_id !== "string" || !/^[A-Za-z0-9_-]{32,64}$/.test(body.provider_connection_id)) return NextResponse.json({ detail: "Valid session connection required" }, { status: 400 });
+    try { upstreamHeaders["X-Provider-Session-Assertion"] = providerAssertion(userId, identity.sessionId, clientId, "bind", JSON.stringify({ connection_id: body.provider_connection_id })); }
+    catch { return NextResponse.json({ detail: "Provider authentication unavailable" }, { status: 503 }); }
+    Object.assign(payload, { provider_connection_id: body.provider_connection_id });
+  }
   try {
     const upstream = await fetch(path, { method: ["list", "read"].includes(operation) ? "GET" : "POST", cache: "no-store", signal: request.signal,
-      headers: { "Content-Type": "application/json", "X-Operator-Workspace-Assertion": assertion },
+      headers: upstreamHeaders,
       ...(["list", "read"].includes(operation) ? {} : { body: JSON.stringify(payload) }) });
     return new Response(upstream.body, { status: upstream.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   } catch { return NextResponse.json({ detail: "Workspace service unavailable" }, { status: 502 }); }

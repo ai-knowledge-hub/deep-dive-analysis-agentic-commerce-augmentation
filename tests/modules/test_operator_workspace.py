@@ -752,3 +752,40 @@ def test_creation_projection_matches_receipt_without_approval_counts(workspace_a
         )
         is None
     )
+
+
+def test_return_to_run_reuses_owned_creation_conversation_without_mutation(workspace_api):
+    client, deps = workspace_api
+    experiment(deps)
+    prepared = prepare(client).json()
+    created = confirm(client, prepared).json()
+    fresh = client.post('/conversation/operator/workspaces/open', headers=_headers(), json={'run_id': created['run_id']})
+    assert fresh.status_code == 200 and fresh.json()['session_id'] != prepared['session_id']
+    before = get_connection().execute('SELECT count(*) FROM operator_workspaces').fetchone()[0]
+    for _ in range(2):
+        returned = client.post('/conversation/operator/workspaces/open', headers=_headers(), json={'run_id': created['run_id'], 'reuse_existing': True})
+        assert returned.status_code == 200, returned.text
+        assert returned.json()['session_id'] == prepared['session_id']
+    assert get_connection().execute('SELECT count(*) FROM operator_workspaces').fetchone()[0] == before
+    assert counts()['agent_runs'] == 1
+    assert counts()['approval_effect_executions'] == 0
+
+
+def test_return_to_run_never_reuses_another_humans_private_conversation(workspace_api):
+    client, deps = workspace_api
+    experiment(deps)
+    prepared = prepare(client).json()
+    created = confirm(client, prepared).json()
+    deps.users.ensure_user('other-member')
+    deps.clients.add_client_user(client_id=TENANT, user_id='other-member', role='operator')
+    other = _headers(principal_id='human:other-member', scopes=['agent_runs:read', 'agent_runs:supervise'])
+    payload = {'run_id': created['run_id'], 'reuse_existing': True}
+    opened = client.post('/conversation/operator/workspaces/open', headers=other, json=payload)
+    assert opened.status_code == 200, opened.text
+    assert opened.json()['session_id'] != prepared['session_id']
+    repeated = client.post('/conversation/operator/workspaces/open', headers=other, json=payload)
+    assert repeated.json()['session_id'] == opened.json()['session_id']
+    assert client.get(f"/conversation/operator/workspaces/{prepared['session_id']}", headers=other).status_code == 404
+    get_connection().execute('UPDATE client_users SET role=? WHERE client_id=? AND user_id=?', ('removed', TENANT, 'other-member'))
+    get_connection().commit()
+    assert client.post('/conversation/operator/workspaces/open', headers=other, json=payload).status_code in {403,404}

@@ -1,0 +1,121 @@
+"""Private OpenRouter session connections, without secret persistence."""
+
+import json
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+from api.composition import default_deps
+from api.runtime_composition import default_runtime
+from api.utils.provider_session_auth import provider_owner
+from application.services.provider_connections import (
+    run_provider_binding,
+    ensure_provider_enrolled,
+    require_run_provider,
+)
+from application.services.agent_runtime.runtime import AgentRuntimeError
+from application.services.agent_runtime.capabilities import CapabilityExecutionError
+from shared.config.env import get_settings
+
+
+router = APIRouter(prefix="/provider-sessions", tags=["provider-sessions"])
+OPERATIONS = {
+    "state": set(),
+    "begin": {"ceiling"},
+    "complete": {"state", "code"},
+    "select": {"model"},
+    "heartbeat": set(),
+    "disconnect": set(),
+    "step": {"run_id", "action_id"},
+    "enroll": {"run_id"},
+    "forget": {"connection_id", "token"},
+}
+
+
+def _operate(payload, owner, deps):
+    store, operation = deps.session_providers, payload["operation"]
+    if operation == "begin":
+        return store.begin(
+            owner=owner,
+            callback=get_settings().frontend_url.rstrip("/")
+            + "/api/ai-providers/callback/"
+            + quote(owner[0], safe=""),
+            ceiling=payload["ceiling"],
+        )
+    if operation == "complete":
+        return store.complete(owner=owner, state=payload["state"], code=payload["code"])
+    if operation == "select":
+        return store.select(owner=owner, model=payload["model"])
+    if operation in {"step", "enroll"}:
+        run = deps.agent_runs.get_agent_run(
+            run_id=payload["run_id"], client_id=owner[0]
+        )
+        if not run or run["principal_id"] != owner[1]:
+            raise LookupError("Run unavailable")
+        binding = run_provider_binding(deps, run)
+        if binding is None:
+            raise ValueError(
+                "Only session-connected runs can use this execution control"
+            )
+        current = store.state(owner=owner)
+        if current.get("connection_id") != binding["connection_id"]:
+            raise ValueError("This sign-in session does not own the run's connection")
+        if operation == "enroll":
+            ensure_provider_enrolled(deps, run)
+            return {"run_id": run["id"], "budget_enrolled": True}
+        require_run_provider(deps, run)
+        result = default_runtime(deps).step_once(
+            run_id=run["id"],
+            user_id=owner[1].removeprefix("human:"),
+            expected_action_id=payload["action_id"],
+        )
+        return {
+            "run_id": run["id"],
+            "action_id": (result.action or {}).get("id"),
+            "status": result.run.get("status"),
+        }
+    return getattr(store, operation)(owner=owner)
+
+
+@router.post("")
+async def provider_session(request: Request, deps=Depends(default_deps)):
+    raw = bytearray()
+    try:
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > 8192:
+                raise ValueError()
+        payload = json.loads(raw)
+        if type(payload) is not dict:
+            raise ValueError()
+        operation = payload.get("operation")
+        if (
+            type(operation) is not str
+            or operation not in OPERATIONS
+            or set(payload) != OPERATIONS[operation] | {"operation"}
+        ):
+            raise ValueError()
+        if any(type(v) is not str or not 1 <= len(v) <= 2048 for v in payload.values()):
+            raise ValueError()
+    except Exception:
+        raise HTTPException(400, "Invalid provider session request") from None
+    if operation == "forget":
+        return JSONResponse(
+            deps.session_providers.forget(
+                identity=payload["connection_id"], token=payload["token"]
+            ),
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
+    owner = provider_owner(request, operation=operation, body=raw)
+    try:
+        result = await run_in_threadpool(_operate, payload, owner, deps)
+        return JSONResponse(
+            result,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
+    except LookupError:
+        raise HTTPException(404, "Provider connection or run unavailable") from None
+    except (ValueError, AgentRuntimeError, CapabilityExecutionError) as error:
+        raise HTTPException(409, str(error)) from None

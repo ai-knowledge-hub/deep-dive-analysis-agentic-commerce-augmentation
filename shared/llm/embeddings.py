@@ -16,6 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from dotenv import load_dotenv
+from shared.llm.accounting import require_budget_provider
 
 load_dotenv()
 
@@ -111,6 +112,7 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
         logger.info("Gemini embedding provider initialized")
 
     def embed(self, text: str) -> List[float]:
+        require_budget_provider("gemini_embedding")
         self._ensure_initialized()
 
         response = self._client.models.embed_content(
@@ -121,6 +123,7 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
         return list(response.embeddings[0].values)
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
+        require_budget_provider("gemini_embedding")
         self._ensure_initialized()
 
         # Gemini supports batch embedding

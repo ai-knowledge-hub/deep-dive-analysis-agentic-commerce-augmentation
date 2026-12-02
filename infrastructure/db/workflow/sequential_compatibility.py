@@ -17,6 +17,7 @@ from domain.workflow.sequential_compatibility import (
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.json import from_json
 import infrastructure.db.workflow.outcome_reads as outcome_reads
+from infrastructure.db.workflow.normalized_plan_inputs import historical_plan_inputs
 from infrastructure.db.workflow.semantic_validation import (
     validate_authoritative_semantic_bundles_locked,
 )
@@ -35,7 +36,7 @@ def project_sequential_run(*, tenant_id: str, run_id: str) -> dict[str, Any]:
         events = _load_events_locked(conn, run_id=run_id)
         compiled = compile_sequential_workflow(
             run=run,
-            actions=actions,
+            actions=historical_plan_inputs(conn, run=run, actions=actions),
             events=events,
         )
         existing = conn.execute(
@@ -347,7 +348,9 @@ def _content_is_current(
             return False
         compiled = compile_sequential_workflow(
             run=run,
-            actions=_load_actions_locked(conn, run_id=run_id),
+            actions=historical_plan_inputs(
+                conn, run=run, actions=_load_actions_locked(conn, run_id=run_id)
+            ),
             events=_load_events_locked(conn, run_id=run_id),
         )
     except ValueError:

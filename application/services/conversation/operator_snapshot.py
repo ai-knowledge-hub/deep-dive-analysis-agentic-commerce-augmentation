@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from application.ports.deps import AppDeps
+from application.services.conversation.run_results import build_run_results
+from application.services.conversation.provider_usage import usage_summary
 from application.services.agent_runtime.events import list_agent_run_events_page
 
 
@@ -130,6 +132,7 @@ def build_operator_snapshot(
     }
     completion_state = _completion_completeness_state(completion)
 
+    provider_usage = usage_summary(deps, tenant_id=tenant_id, workflow_id=run_id)
     core = {
         "contract": "operator-execution-snapshot.v1",
         "scope": {"tenant_id": tenant_id, "principal_id": principal_id},
@@ -139,10 +142,22 @@ def build_operator_snapshot(
         "event_page": event_payload["page"],
         "approvals": approvals,
         "effects": effects,
+        "provider_usage": provider_usage,
         "experiment": experiment,
+        "run_results": build_run_results(tenant_id=tenant_id, workflow_id=run_id,
+                                         actions=actions, effects=effect_provenance,
+                                         completion=completion, experiment=experiment,
+                                         validation_jobs=validation_jobs),
         "validation_jobs": validation_jobs,
         "completion": completion,
         "completeness": {
+            "provider_usage": {
+                key: provider_usage[key]
+                for key in (
+                    "state", "coverage", "total_request_count",
+                    "included_request_count", "has_more",
+                )
+            },
             "actions_complete": actions_complete,
             "events_complete": not page.has_more_before,
             "completion_available": bool(
@@ -157,7 +172,7 @@ def build_operator_snapshot(
         "warnings": warnings,
         "navigation": _navigation(run),
     }
-    digest = _digest(core)
+    digest = _authority_fence(core)
     return {
         **core,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
@@ -447,9 +462,7 @@ def _linked_validation_jobs(
     for action in actions:
         action_id = str(action["id"])
         column_has_link = action.get("validation_job_id") is not None
-        column_job_id = _canonical_optional_identifier(
-            action.get("validation_job_id")
-        )
+        column_job_id = _canonical_optional_identifier(action.get("validation_job_id"))
         outputs = action.get("outputs")
         output_has_link = type(outputs) is dict and "validation_job_id" in outputs
         output_job_id = (
@@ -593,8 +606,7 @@ def _matches_runtime_validation_provenance(
         and effect.get("receipt_id") == f"validation-job:{job_id}"
         and job.get("agent_action_id") == action_id
         and job.get("approval_id") == effect.get("approval_id")
-        and job.get("effect_idempotency_key")
-        == effect.get("effect_idempotency_key")
+        and job.get("effect_idempotency_key") == effect.get("effect_idempotency_key")
         and job.get("approval_effect_execution_id") == effect.get("execution_id")
     )
 
@@ -691,9 +703,19 @@ def _navigation(run: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _authority_fence(snapshot: dict[str, Any]) -> str:
-    # The canonical core excludes fetched_at, so any material run, action,
-    # event, approval, effect, evidence, or completion change advances the fence.
-    return _digest(snapshot)
+    # Idle polling changes liveness metadata without changing reviewed authority.
+    # Lifecycle, errors, actions, events and all evidence remain in the fence.
+    return _digest({**snapshot, "run": reviewed_run_state(snapshot["run"])})
+
+
+def reviewed_run_state(run: dict[str, Any]) -> dict[str, Any]:
+    bookkeeping = {
+        "updated_at",
+        "last_heartbeat_at",
+        "lock_acquired_at",
+        "lock_expires_at",
+    }
+    return {key: value for key, value in run.items() if key not in bookkeeping}
 
 
 def _digest(value: Any) -> str:

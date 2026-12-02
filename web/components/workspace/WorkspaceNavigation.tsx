@@ -31,7 +31,7 @@ export function WorkspaceNavigation({ conversations, activeId, onNew, onSelect, 
         <a href="/alignment">Alignment</a><a href="/evidence">Evidence</a><a href="/simulation">Simulation</a><a href="/experiments">Experiments</a><a href="/validation">Validation</a><a href="/overview">Overview</a>
       </nav></details>
       <button onClick={onTheme}><WorkspaceIcon name="sun" />{dark ? "Light appearance" : "Dark appearance"}</button>
-      <WorkspaceAccount />
+      <WorkspaceAccount dark={dark} />
     </div>
   </>;
 }

@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from shared.config.env import get_settings
+from shared.llm.accounting import require_budget_provider
+from shared.llm.session_scope import session_provider_active
 from shared.llm.clients.base import LLMClient
 from shared.llm.clients.openrouter import (
     OpenRouterLLMClient,
@@ -34,8 +36,13 @@ def _get_gemini_cli_client() -> "GeminiCLILLMClient":
 
 
 def get_llm_client(provider: str | None = None) -> LLMClient:
+    if session_provider_active():
+        if provider is not None and provider.lower() != "openrouter":
+            raise ValueError("The reviewed session connection only permits OpenRouter")
+        return OpenRouterLLMClient()
     settings = get_settings()
     provider_name = (provider or settings.llm_provider).lower()
+    require_budget_provider(provider_name)
     if provider_name == "openai":
         return get_openai_client()
     if provider_name in {"anthropic", "claude"}:

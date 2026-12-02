@@ -126,7 +126,7 @@ export function RunActionsPanel({
             severity={budgetState.variantSeverity}
           />
           <BudgetCard
-            title="Estimated spend"
+            title="Recorded estimates"
             value={`$${budgetTelemetry.totalCostUsd.toFixed(2)}${
               budgetTelemetry.maxCostUsd != null
                 ? ` / $${budgetTelemetry.maxCostUsd.toFixed(2)}`
@@ -136,6 +136,10 @@ export function RunActionsPanel({
             severity={budgetState.costSeverity}
           />
         </div>
+        <p className="panel__subtitle">
+          Recorded estimates may omit provider charges. Ask chat for observed provider costs.
+          These figures do not establish a hard spending cap.
+        </p>
         <div className="control-chip-row">
           <span className="control-chip">
             Proposed: {actionCounters.proposed}

@@ -7,6 +7,11 @@ import re
 from typing import Any, Callable
 from urllib.parse import urlencode
 
+from application.services.conversation.run_results import (
+    result_facts,
+    render_run_results,
+)
+from application.services.conversation.provider_usage import usage_text
 from application.ports.deps import AppDeps
 from application.services.conversation.operator_commands import (
     create_conversational_proposal,
@@ -42,6 +47,7 @@ INTENTS = frozenset(
         "summarize_failures",
         "explain_blocker",
         "show_evidence",
+        "show_cost",
         "compare_baseline",
         "recommend_next_action",
         "navigate_to_related_record",
@@ -121,7 +127,12 @@ class OperatorConversationService:
         facts = _facts(snapshot)
         intent = _classify_locally(question)
         selected_ids: list[str] = []
-        if intent not in {
+        usage = snapshot.get("provider_usage") or {}
+        model_routing_allowed = not (
+            usage.get("budget") or usage.get("budget_evidence_unavailable")
+        )
+        if model_routing_allowed and intent not in {
+            "show_cost",
             "mutation_request",
             "pause_run",
             "resume_run",
@@ -178,6 +189,13 @@ class OperatorConversationService:
             "latest_cursor": latest["event_page"].get("after_cursor"),
             "snapshot_digest": snapshot["snapshot_digest"],
         }
+        if intent == "show_cost":
+            # Even fully observed requests are only a subset of objective cost.
+            freshness["data_state"] = (
+                "unavailable"
+                if snapshot["provider_usage"]["state"] == "unavailable"
+                else "partial"
+            )
         warnings = list(snapshot["warnings"])
         if is_stale:
             warnings.append(
@@ -325,6 +343,7 @@ class OperatorConversationService:
                 "event_page": snapshot["event_page"],
                 "approvals": snapshot["approvals"],
                 "effects": snapshot["effects"],
+                "provider_usage": snapshot["provider_usage"],
                 "experiment": snapshot["experiment"],
                 "validation_jobs": snapshot["validation_jobs"],
                 "completion": snapshot["completion"],
@@ -366,7 +385,14 @@ class OperatorConversationService:
         }
 
     def prepare_objective(
-        self, *, workspace, message, experiment_id, registry, prepare
+        self,
+        *,
+        workspace,
+        message,
+        experiment_id,
+        registry,
+        prepare,
+        provider_binding=None,
     ):
         return prepare(
             self._deps,
@@ -374,6 +400,11 @@ class OperatorConversationService:
             message=message,
             experiment_id=experiment_id,
             registry=registry,
+            **(
+                {"provider_binding": provider_binding}
+                if provider_binding is not None
+                else {}
+            ),
         )
 
     def _resolve_session(
@@ -492,6 +523,16 @@ def _facts(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         ),
     ]
     facts.extend(_event_facts(snapshot, run_source=run_source))
+    facts.append(
+        _fact(
+            "provider_usage.observed",
+            "provider_usage",
+            usage_text(snapshot.get("provider_usage") or {}),
+            run_source,
+            record_type="provider_usage_collection",
+            record_id=run_id,
+        )
+    )
     decision = completion.get("authoritative_decision")
     projection = completion.get("projection") or {}
     if decision and projection.get("state") == "current":
@@ -597,6 +638,11 @@ def _facts(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                 trust="recorded_untrusted_content",
                 record_type="experiment",
                 record_id=str(experiment["id"]),
+            )
+        )
+        facts.extend(
+            result_facts(
+                snapshot.get("run_results") or {}, experiment_source=experiment_source
             )
         )
         facts.extend(
@@ -720,7 +766,7 @@ def _experiment_facts(
             _fact(
                 f"metric.{metric.get('id')}",
                 "metric",
-                f"Latest included metrics for {label} ({variant_type}) are {_canonical_text(metric.get('metrics') or {})}.",
+                f"Experiment history metrics for {label} ({variant_type}), not necessarily from this run, are {_canonical_text(metric.get('metrics') or {})}.",
                 _href(
                     "/experiments",
                     experiment_id=experiment["id"],
@@ -785,7 +831,7 @@ def _experiment_facts(
             _fact(
                 "validations.summary",
                 "validation",
-                f"Included validation outcomes are correct={correct}, incorrect={incorrect}, unresolved={unresolved}.",
+                f"Experiment history validation outcomes (not verification of this run) are correct={correct}, incorrect={incorrect}, unresolved={unresolved}.",
                 _href("/validation", experiment_id=experiment["id"], run_id=run_id),
                 record_type="experiment_validation_collection",
                 record_id=str(experiment["id"]),
@@ -906,6 +952,10 @@ def _classify_locally(question: str) -> str:
         )
     if MUTATION_PATTERN.search(question):
         return "mutation_request"
+    if re.search(
+        r"\b(cost|costs|spend|spent|spending|charges?|billing|tokens?)\b", lowered
+    ):
+        return "show_cost"
     if any(word in lowered for word in ("fail", "error", "went wrong")):
         return "summarize_failures"
     if any(word in lowered for word in ("block", "approval", "waiting")):
@@ -925,6 +975,7 @@ def _select_facts(
     facts: list[dict[str, Any]], *, intent: str, selected_ids: list[str]
 ) -> list[dict[str, Any]]:
     categories = {
+        "show_cost": {"provider_usage", "completion"},
         "summarize_failures": {"failure", "actions", "completion", "event"},
         "explain_blocker": {"blocker", "approval", "effect", "completion", "event"},
         "show_evidence": {
@@ -1001,6 +1052,10 @@ def _render(
             "The verified snapshot does not contain enough evidence to answer that question.",
             None,
         )
+    if intent in {"compare_baseline", "show_evidence"}:
+        result_answer = render_run_results(snapshot)
+        if result_answer:
+            return result_answer, None
     answer = " ".join(str(fact["text"]) for fact in facts)
     recommendation = None
     if intent == "recommend_next_action":

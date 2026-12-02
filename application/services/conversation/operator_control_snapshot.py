@@ -7,6 +7,7 @@ from typing import Any
 from application.services.conversation.operator_snapshot import (
     build_operator_snapshot,
     MAX_ACTIONS,
+    reviewed_run_state,
 )
 from domain.workflow.operator_commands import canonical_digest
 
@@ -39,7 +40,7 @@ def build_control_snapshot(**kwargs: Any) -> dict[str, Any]:
         None,
     )
     control = {
-        "run": run,
+        "run": reviewed_run_state(run),
         "actions": actions,
         "membership": membership,
         "completion": completion,

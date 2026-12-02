@@ -9,6 +9,11 @@ from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
 from infrastructure.db.core.json import from_json, to_json
 from infrastructure.db.core.tenancy import ensure_client
+from infrastructure.db.agent.run_leases import (
+    maintain_run_lock,
+    record_run_recovery_error,
+    renew_run_lock,
+)
 
 
 def create_agent_run(
@@ -579,20 +584,9 @@ def acquire_run_lock(*, run_id: str, lock_token: str, ttl_seconds: int = 30) -> 
 
 
 def heartbeat_run_lock(*, run_id: str, lock_token: str, ttl_seconds: int = 30) -> bool:
-    conn = get_connection()
-    cursor = conn.execute(
-        """
-        UPDATE agent_runs
-        SET
-            last_heartbeat_at = datetime('now'),
-            lock_expires_at = datetime('now', ?),
-            updated_at = datetime('now')
-        WHERE id = ? AND lock_token = ?
-        """,
-        (f"+{max(1, int(ttl_seconds))} seconds", run_id, lock_token),
+    return renew_run_lock(
+        get_connection(), run_id=run_id, lock_token=lock_token, ttl_seconds=ttl_seconds
     )
-    conn.commit()
-    return bool(cursor.rowcount and cursor.rowcount > 0)
 
 
 def release_run_lock(*, run_id: str, lock_token: str) -> bool:
@@ -685,5 +679,7 @@ __all__ = [
     "list_runnable_agent_runs",
     "acquire_run_lock",
     "heartbeat_run_lock",
+    "maintain_run_lock",
+    "record_run_recovery_error",
     "release_run_lock",
 ]

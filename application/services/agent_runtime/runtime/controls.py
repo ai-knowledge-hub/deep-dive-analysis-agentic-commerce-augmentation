@@ -5,11 +5,35 @@ from __future__ import annotations
 from typing import Any
 
 from application.services.agent_runtime.runtime.audit import record_run_event
-from application.services.agent_runtime.runtime.errors import AgentRuntimeError
+from application.services.agent_runtime.runtime.errors import (
+    AgentRuntimeError,
+    PlanOnlyModeError,
+)
+from application.services.provider_connections import require_run_provider
 from application.services.agent_runtime.runtime.status import (
     record_operator_pause_condition,
 )
 from application.services.agent_runtime.registry import run_mode_supported
+
+
+def require_step_access(deps, run):
+    mode = str(run.get("run_mode") or "plan_only").strip().lower()
+    if not run_mode_supported(mode):
+        raise AgentRuntimeError(f"Unsupported run_mode: {mode}")
+    if mode == "plan_only":
+        raise PlanOnlyModeError("Run is plan-only. Switch mode to execute steps.")
+    if str(run.get("status") or "").strip().lower() in {
+        "canceled",
+        "cancelled",
+        "completed",
+        "failed",
+        "paused",
+    }:
+        raise AgentRuntimeError("Run is not executable in its current status")
+    try:
+        require_run_provider(deps, run)
+    except ValueError as error:
+        raise AgentRuntimeError(str(error)) from None
 
 
 def start_run_control(service: Any, run_id: str) -> tuple[dict[str, Any], str | None]:

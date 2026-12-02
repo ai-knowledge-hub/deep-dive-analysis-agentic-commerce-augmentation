@@ -174,3 +174,52 @@ workspace access while registry status/type checks remain mandatory. Non-human
 principals retain registered tenant binding. Older history pages retain the same
 owner/tenant boundary. See the
 [2026-10-13 rereview evidence](../debug/2026-10-13-conversation-workspace-rereview.md).
+
+Phase 2 provider-usage observations retain exact tenant/run/action/effect scope
+and immutable request hashes. Only the host transport reads top-level provider
+accounting metadata; model content cannot attest charges. Records contain
+bounded identities, counts and charges, excluding prompts, generated content,
+authorization headers and raw error bodies. OpenRouter HTTP exception text also
+omits the raw provider body. Current lease ownership is checked before each
+instrumented request; late accounting is observation only, not renewed authority.
+Scoped readers verify observation hashes, distinguish pending/unknown charges,
+and expose bounded coverage. SEC-13, SEC-16 and SEC-18 remain planned at their
+broader platform boundaries; these local tests do not certify centralized
+redaction, hierarchical budgets, complete billing capture or global audit
+integrity.
+
+Opt-in budget acceptance binds an immutable fresh-run declaration to a dedicated
+credential fingerprint. Provider metadata comes from a fixed HTTPS endpoint
+without redirects, with bounded parsing and an exact whitelist; key values,
+labels, prompts and raw error bodies are not evidence. Enrolled starts require
+a fresh same-key checkpoint under the existing exact effect/lease scope. Old
+OpenRouter start writers cannot omit that checkpoint, and a key cannot be bound
+to two runs. Every declaration, checkpoint and outcome rejects replacement as
+well as updates/deletion. The reserved credential is rejected on other governed
+runs, including unenrolled runs, at both the Python and SQL request boundaries.
+Scoped readers revalidate hashes, relationships and
+sealed usage membership. Enrolled chat routing and the current uncovered paid
+model/embedding paths fail closed. This is local trusted operations tooling,
+not a model-callable capability, new approval audience or public mutation API.
+SEC-16/SC-07 reservations, complete external billing, global audit integrity and
+Phase 2 exit remain unverified; broader control statuses do not change.
+
+Explicit credit-only declarations use a separate immutable v2 policy and leave
+v1's BYOK-inclusion requirement unchanged. The provider's flag is preserved as
+metadata, not treated as routing authority. Nonzero BYOK counters, BYOK/unknown
+request observations, policy substitution and changed credential scope fail
+closed. Credit-only records explicitly exclude external provider invoices and
+do not certify prevention of a first BYOK route. Workspace isolation is an
+operational prerequisite, not inferred from zero historical usage. Legacy
+readers reject v2 declarations. No management credential is needed or granted;
+SEC-16 and the other broader control statuses remain unchanged.
+
+The OpenRouter session demo adds a separate `provider-session.v1` BFF audience,
+bound to current Clerk human, tenant, login session, operation and body hash.
+OAuth PKCE/state and raw provider credentials remain in API RAM. Browser/Next
+receive only public metadata and an exact revocation-only capability. New runs
+pin reviewed provider/model/ceiling/fingerprint against immutable creation;
+live scoped access and the native budget remain prerequisites for execution.
+The first slice is single-process and cannot recover credentials after restart.
+See [session verification and limits](../debug/2026-12-01-session-provider-verification.md).
+This supplementary evidence changes no broader security control status.

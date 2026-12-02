@@ -1,0 +1,56 @@
+.ai-providers-dialog {
+  --provider-ink: var(--workspace-ink, #202124);
+  --provider-muted: var(--workspace-muted, #5b6359);
+  --provider-line: var(--workspace-line, #d4d4d0);
+  --provider-primary: #283f29;
+  --provider-primary-text: #ffffff;
+  color-scheme: inherit;
+  color: var(--provider-ink); background: var(--workspace-surface, #faf9f6);
+  border: 1px solid var(--provider-line); border-radius: 16px; padding: 28px;
+  width: min(580px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); box-sizing: border-box;
+}
+.commerce-workspace[data-theme="dark"] .ai-providers-dialog { --provider-primary: #a7c7a2; --provider-primary-text: #142014; }
+.ai-providers-dialog:modal { overscroll-behavior: contain; }
+.ai-providers-dialog::backdrop { background: rgb(14 18 20 / .5); overflow: hidden; overscroll-behavior: contain; }
+.ai-providers-dialog header, .provider-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; }
+.ai-providers-dialog h1 { font-size: 25px; line-height: 1.2; margin: 3px 0 0; letter-spacing: -.035em; }
+.ai-providers-dialog h2 { font-size: 18px; margin: 0; }
+.ai-providers-dialog p { font-size: 14px; line-height: 1.55; }
+.ai-providers-dialog .provider-eyebrow { margin: 0; color: var(--provider-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; }
+.provider-connection { border-block: 1px solid var(--provider-line); padding-block: 22px; margin-block: 22px; }
+.provider-heading span, .ai-providers-dialog .provider-connection small { font-size: 12px; color: var(--provider-muted); line-height: 1.5; }
+.ai-providers-dialog form { display: flex; flex-direction: column; gap: 10px; margin-block: 16px; }
+.ai-providers-dialog label { font-size: 13px; font-weight: 600; }
+.ai-providers-dialog input, .ai-providers-dialog select { width: 100%; min-height: 44px; padding: 10px 12px; box-sizing: border-box; border: 1px solid #7a8178; border-radius: 7px; background: var(--workspace-canvas, #ffffff); color: var(--provider-ink); font: inherit; }
+.ai-providers-dialog input::placeholder { color: var(--provider-muted); opacity: 1; }
+.ai-providers-dialog button { min-height: 40px; padding: 9px 14px; border-radius: 7px; border: 1px solid #7a8178; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+.ai-providers-dialog button.provider-primary { background: var(--provider-primary); color: var(--provider-primary-text); border-color: var(--provider-primary); align-self: start; }
+.ai-providers-dialog button:disabled { opacity: .5; cursor: default; }
+.ai-providers-dialog dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; }
+.ai-providers-dialog dt { color: var(--provider-muted); }.ai-providers-dialog dd { margin: 0; text-align: right; }
+.ai-providers-dialog .provider-memory-note { font-size: 12px; color: var(--provider-muted); }
+.ai-providers-dialog a { color: var(--provider-ink); text-decoration: underline; }
+.ai-providers-dialog :is(button, input, select, a):focus-visible { outline: 3px solid var(--workspace-accent, #283f29); outline-offset: 3px; }
+
+/* Give the portaled Clerk menu its own copy of the selected workspace palette. */
+.cl-userButtonPopoverCard.workspace-account-popover {
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f5f5f3;
+  --bg-hover: #e9e9e5;
+  --text-primary: #111111;
+  --text-secondary: #62625f;
+  --text-muted: #62625f;
+  --border: #deded9;
+  color-scheme: light;
+  background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border);
+}
+.cl-userButtonPopoverCard.workspace-account-popover--dark {
+  --bg-secondary: #111111;
+  --bg-tertiary: #171717;
+  --bg-hover: #272727;
+  --text-primary: #f4f3ed;
+  --text-secondary: #b5b4b0;
+  --text-muted: #b5b4b0;
+  --border: #383838;
+  color-scheme: dark;
+}

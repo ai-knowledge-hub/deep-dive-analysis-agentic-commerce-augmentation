@@ -5,6 +5,7 @@ import {
 } from "../../lib/workspace";
 
 import { refreshWorkspaceHistory, prependWorkspaceHistory } from "./workspaceHistory";
+import { useAIProviders, type ProviderSession } from "../providers/AIProvidersContext";
 
 function errorMessage(error: unknown, fallback: string) { return error instanceof Error ? error.message : fallback; }
 const EMPTY: WorkspaceList = { conversations: [], has_more: false };
@@ -19,7 +20,11 @@ function olderPageRequest(history: WorkspaceHistory | null, id: string | null, l
   const before = history?.turns_before_id;
   return !id || !before || loading ? null : { id, before };
 }
+function providerPayload(runId: string | null | undefined, session?: ProviderSession) {
+  return !runId && session?.connected && session.model ? { provider_connection_id: session.connection_id } : {};
+}
 export function useOperatorWorkspace(clientId: string, userId: string | null) {
+  const providers = useAIProviders();
   const [history, setHistory] = useState<WorkspaceHistory | null>(null);
   const [conversations, setConversations] = useState<WorkspaceList>(EMPTY);
   const [reply, setReply] = useState<WorkspaceMessage | null>(null);
@@ -134,7 +139,9 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
   }
   async function send(message: string, experimentId?: string) {
     objective.current = message;
-    await perform({ operation: "message", session_id: session.current, message, experiment_id: experimentId });
+    await perform({ operation: "message", session_id: session.current, message, experiment_id: experimentId,
+      ...providerPayload(history?.run_id, providers?.session),
+    });
   }
   const proposal = currentProposal(history, reply);
   async function confirm() {

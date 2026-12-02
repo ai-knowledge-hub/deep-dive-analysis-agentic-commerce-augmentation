@@ -23,6 +23,9 @@ export function useWorkspaceFocus(
       );
     if (trap) surface.focus();
     function key(event: KeyboardEvent) {
+      // A native modal owns its own Escape/default focus behavior, even when
+      // rendered inside this navigation surface.
+      if (event.defaultPrevented || (event.target instanceof Element && event.target.closest("dialog[open]"))) return;
       if (event.key === "Escape") {
         event.preventDefault();
         close();

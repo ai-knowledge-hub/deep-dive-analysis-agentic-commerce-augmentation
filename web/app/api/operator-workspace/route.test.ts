@@ -50,3 +50,10 @@ it.each([0, -1, 1.5, "5", 2 ** 53])("rejects unsafe history cursor %s before ups
   expect((await POST(request({ operation: "read", client_id: "tenant", session_id: "session", before_turn_id: cursor }))).status).toBe(400);
   expect(global.fetch).not.toHaveBeenCalled();
 });
+
+it.each([true, false, "true"])("forwards only explicit conversation reuse: %s", async (reuse) => {
+  const result = await POST(request({ operation: "open", client_id: "tenant", run_id: "run", reuse_existing: reuse }));
+  expect(result.status).toBe(200);
+  const body = JSON.parse(String(vi.mocked(global.fetch).mock.calls[0][1]?.body));
+  expect(body.reuse_existing).toBe(reuse === true);
+});

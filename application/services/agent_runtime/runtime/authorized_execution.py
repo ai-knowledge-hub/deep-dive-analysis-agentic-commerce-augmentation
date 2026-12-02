@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Dict
 
 from application.ports.deps import AppDeps
+from application.services.provider_connections import run_provider_scope
 from application.services.agent_runtime.approval_authorization import (
     ExactApprovalAuthorization,
     complete_authorized_effect,
@@ -20,6 +21,9 @@ from application.services.agent_runtime.runtime.execution import (
     execute_runtime_capability,
 )
 from application.services.agent_runtime.runtime.payloads import hash_payload
+from application.services.agent_runtime.runtime.provider_usage import (
+    observe_authorized_requests,
+)
 
 
 @dataclass
@@ -50,7 +54,38 @@ def execute_with_exact_authorization(
         lock_token=lock_token,
     )
     state.effect_invoked = True
-    outputs = execute_runtime_capability(
+    with (
+        run_provider_scope(deps, run),
+        observe_authorized_requests(
+            deps=deps, authorization=state.authorization, lock_token=lock_token
+        ),
+    ):
+        outputs = _invoke_capability(
+            deps=deps,
+            run=run,
+            user_id=user_id,
+            state=state,
+            spec=spec,
+            inputs=inputs,
+        )
+    if state.authorization is None:
+        output_errors = validate_outputs(spec, outputs)
+        if output_errors:
+            raise CapabilityExecutionError("; ".join(output_errors))
+    complete_authorized_effect(
+        deps=deps,
+        run=run,
+        action=action,
+        authorization=state.authorization,
+        outputs=outputs,
+        outputs_hash=hash_payload(outputs),
+        host_completed=True,
+    )
+    return outputs
+
+
+def _invoke_capability(*, deps, run, user_id, state, spec, inputs):
+    return execute_runtime_capability(
         deps=deps,
         context=CapabilityContext(
             client_id=str(run.get("client_id") or ""),
@@ -79,20 +114,6 @@ def execute_with_exact_authorization(
         capability_name=spec.name,
         inputs=inputs,
     )
-    if state.authorization is None:
-        output_errors = validate_outputs(spec, outputs)
-        if output_errors:
-            raise CapabilityExecutionError("; ".join(output_errors))
-    complete_authorized_effect(
-        deps=deps,
-        run=run,
-        action=action,
-        authorization=state.authorization,
-        outputs=outputs,
-        outputs_hash=hash_payload(outputs),
-        host_completed=True,
-    )
-    return outputs
 
 
 __all__ = ["AuthorizedExecutionState", "execute_with_exact_authorization"]

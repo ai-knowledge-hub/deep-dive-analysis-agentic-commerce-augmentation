@@ -18,6 +18,59 @@ Copy the relevant section from `.env.example` into `.env.local` (local) or confi
 
 ## 2. Local Development
 
+### OpenRouter session demo (2026-12-01)
+
+The account's **AI providers** control connects OpenRouter through OAuth PKCE
+and lists the user's available text models. No pasted API key is needed. The
+Python API exchanges the code and retains the key only in process memory;
+the browser and Next BFF receive connection metadata, never that key. Disable
+request-body/authorization capture and redact OAuth callback query strings in
+proxy access logs. Use HTTPS outside loopback, and set `FRONTEND_URL` to the
+exact browser origin. Existing Clerk authentication, active human membership
+and distinct read/write BFF signing secrets are required.
+New OAuth callbacks carry tenant scope in
+`/api/ai-providers/callback/{tenant}`. OpenRouter's authorization page
+presents callback addresses without their original query parameters;
+tenant scope must therefore not depend on a `?tenant=` round trip. Legacy query
+callbacks remain accepted, with the same mandatory state, PKCE, current Clerk
+login and tenant-role checks. Failure redirects contain only fixed categories,
+never authorization codes, provider credentials or raw upstream errors.
+
+For the session-only Home demo, set API `SESSION_PROVIDERS_REQUIRED=true` and
+build the web app with `NEXT_PUBLIC_SESSION_PROVIDERS_REQUIRED=true`. Leave
+platform model-provider API keys empty. These flags require connections for new
+Home proposals; they do not rewrite older runs or globally convert legacy APIs.
+The defaults remain false for compatibility. Run a single API process: the RAM
+connection is deliberately unavailable to another worker or replica. Session
+runs execute approved steps through the authenticated API in that process.
+
+Connections have a one-hour hard lifetime and a two-minute visibility heartbeat
+lease. Disconnect, sign-out, tenant switch and page unload request erasure;
+missed unload notifications expire by the lease. Reloading loses the connection.
+Restarting the API loses every credential; old run history remains, but another
+key cannot replace its immutable binding. A fresh connection/run is needed.
+Disconnect does not revoke the provider's key; users can revoke it in OpenRouter.
+Calls recheck session access immediately before dispatch; already dispatched
+requests may finish and retain their usage/effect receipts. RAM-only means no
+application persistence, not guaranteed cryptographic erasure from process memory.
+
+The user authorizes a fresh capped non-resetting key (default 5 credits), chooses
+a model, reviews the plan, then confirms creation. The immutable model, key
+fingerprint and ceiling are bound to a native v2 credit-only declaration before
+execution. Each key may enroll only one fresh run. Approval, leases, beta
+capability exclusions and usage accounting still apply; connecting authorizes
+no action. Existing acceptance runs retain their own declarations and credential
+activation path. This feature does not complete Phase 2 live acceptance.
+If budget enrollment fails temporarily after creation, use **Verify credit
+budget** before approving any action. Execution remains blocked until enrollment
+completes. Approval before enrollment makes the fresh-run declaration ineligible;
+start a fresh connection and run in that case.
+
+Credit-only mode excludes external provider invoices. Use an OpenRouter account
+without separately supplied upstream provider keys. Zero historical BYOK usage
+does not establish that condition. Provider budget limits are not advance spend
+reservations and cannot certify that a first request will never overshoot.
+
 ### Backend (FastAPI)
 
 ```bash
@@ -31,21 +84,30 @@ cp .env.example .env.local
 # Optional: VALIDATION_CALLBACK_SIGNING_SECRET=change-me
 
 # 2. Install dependencies
-uv sync --extra dev
+uv sync --locked --extra dev
 
-# 3. Start server (use uv to ensure the venv is active)
-uv run uvicorn api.main:app --reload --port 8000
+# 3. Start server with the same interpreter used by checks and DB helpers
+make run-backend
 ```
+
+This installs the complete locked application and dev environment used by CI,
+including the local embedding fallback. Direct requirements are maintained in
+`pyproject.toml`; `uv.lock` and the hashed `requirements.txt` export are updated
+together. Without uv, create `.venv` with `python3 -m venv .venv` before
+`make install` to install the same locked export with pip. See the
+[repository setup](../README.md#quick-start) for manifest update/check commands.
 
 ### Frontend (Next.js)
 
 ```bash
 cd web
-cp ../.env.example .env.local
+cp .env.local.example .env.local
 # Set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY + CLERK_SECRET_KEY
+# Set distinct OPERATOR_BFF_SIGNING_SECRET and OPERATOR_COMMAND_BFF_SIGNING_SECRET
+# matching the backend; these are server-only, never NEXT_PUBLIC_ variables
 # Optional: set NEXT_PUBLIC_API_URL if API is remote
 # Required: NEXT_PUBLIC_CLIENT_ID=default (or your tenant id)
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
@@ -61,12 +123,110 @@ make seed-demo
 ```
 
 Notes:
-- `db-migrate` currently re-applies schema bootstrap (SQLite helper), not Alembic-style versioned migrations.
+- `db-init`, `db-migrate`, and the compatibility alias `db-validate-migrate`
+  invoke `shared/db/connection.py`: bootstrap an empty database, then apply
+  pending ordered SQL migrations through `shared/db/migrations.py`, recording
+  them in `schema_migrations`. The validation-named alias adds no separate
+  integrity check. These commands preserve existing data; `db-reset` deletes it.
 - Use the same `DATABASE_PATH` for init/seed/run to keep tenant data consistent.
 - Canonical schema and migrations are under `shared/db/schema.sql` and `shared/db/migrations/*.sql`.
-- Runtime DB adapters are grouped under `infrastructure/db/{core,agent,experiment,validation,loop,catalog,session,search}`.
+- Runtime DB adapters are grouped under `infrastructure/db/{core,agent,experiment,validation,loop,catalog,session,search,workflow}`.
 
 ### Approval and governed-effect migrations
+
+Provider-budget enrollment requires migration 065 after 064 and matching code
+on every acceptance API/worker before creating a declaration. The migration is
+additive: existing records and USD estimate budgets are retained, existing runs
+remain unenrolled, and old usage rows keep null credential/checkpoint fields.
+It does not backfill or certify the saved pilot. Apply and test migrations on a
+disposable database before normal rollout.
+
+Use a fresh dedicated execution key from an isolated OpenRouter workspace
+without upstream BYOK credentials. Require a finite non-resetting cap and zero
+router/BYOK usage. The default v1 policy additionally requires BYOK inclusion
+enabled. For an OpenRouter-credit outcome, explicitly use `--credit-only` on
+both `inspect` and `declare`; this creates a v2 policy that accepts either value
+of the provider's BYOK-inclusion flag and records that external provider costs
+are not covered. That flag does not indicate whether BYOK routing is enabled.
+Any observed BYOK usage or unknown charge still blocks later dispatch and a
+seal. The credit-only policy does not prevent a first provider-side BYOK route
+or bound its upstream invoice. Verify that this workspace has no separate
+provider keys before enabling the execution key. Zero historical BYOK usage alone
+does not prove that future routing cannot use an upstream key. Isolate
+acceptance traffic from other runs and API clients. Keep the key in the local
+`OPENROUTER_ACCEPTANCE_API_KEY` secret, never command arguments or repository
+evidence. Configure the isolated acceptance API and workers to use that same
+key for both `OPENROUTER_API_KEY` and `OPENROUTER_VALIDATION_API_KEY`, with
+`LLM_PROVIDER=openrouter`; a cached or different key is rejected at dispatch.
+Do not replace or change the shared development key. Declarations are made
+after normal human-governed run creation, before its first action approval.
+
+The following examples use a proposed ceiling of **5 OpenRouter credits**;
+the operator must explicitly choose the actual ceiling. These are distinct
+from the existing $5 output-estimate budget. `ACCEPTANCE_DATABASE`,
+`ACCEPTANCE_TENANT` and `ACCEPTANCE_RUN` select an existing migrated database and
+the fresh human-created run:
+
+```bash
+./.venv/bin/python -m scripts.ops.provider_budget_evidence inspect --ceiling 5 --credit-only
+./.venv/bin/python -m scripts.ops.provider_budget_evidence declare \
+  --database "$ACCEPTANCE_DATABASE" --tenant-id "$ACCEPTANCE_TENANT" \
+  --run-id "$ACCEPTANCE_RUN" --ceiling 5 --credit-only
+./.venv/bin/python -m scripts.ops.provider_budget_evidence show \
+  --database "$ACCEPTANCE_DATABASE" --tenant-id "$ACCEPTANCE_TENANT" \
+  --run-id "$ACCEPTANCE_RUN"
+```
+
+`inspect` needs no database and returns nonzero for an ineligible key. The
+examples select credit-only evidence; omit `--credit-only` from both inspection
+and declaration for the legacy BYOK-inclusive policy. `show` and `seal` always
+use the saved declaration's policy, never a new command-line override. Deploy
+the v2-capable API and all acceptance workers before declaration; older readers
+fail closed on v2 records. The existing migration 065 supports both contracts.
+The explicit `--key-role runtime` inspects the configured runtime key instead of
+the acceptance secret; it does not change that key. `declare` and `seal` write
+only budget evidence; `show` reads saved evidence without provider access or a
+credential. None of these commands initializes/migrates a database, approves an
+action, starts work or changes a provider key.
+
+After the run is terminal and quiescent, capture its bounded outcome:
+
+```bash
+./.venv/bin/python -m scripts.ops.provider_budget_evidence seal \
+  --database "$ACCEPTANCE_DATABASE" --tenant-id "$ACCEPTANCE_TENANT" \
+  --run-id "$ACCEPTANCE_RUN"
+```
+
+Unknown charges, unresolved effects, missing checkpoints, counter mismatch,
+BYOK usage or an overrun prevent a seal. No repeat provider call may reconstruct
+missing usage. Metadata or persistence failure after effect start can leave an
+uncertain effect even when inference never dispatched; use existing governed
+recovery rather than clearing history or automatically retrying. The audit is
+bounded to 1,000 requests and blocks an additional enrolled request before that
+bound would be exceeded. An immutable seal stops further enrolled dispatch and
+certifies only the recorded key-credit outcome, not zero possible overspend,
+external invoices or objective completion.
+
+Stop enrolled acceptance work before rollback and retain the new evidence
+tables and columns. Migration 065 rejects old OpenRouter start inserts missing
+the required checkpoint, but older workers and their other provider/chat paths
+cannot establish this evidence contract. Mixed old/new acceptance producers are
+unsupported. Unenrolled legacy readers and runs retain their existing behavior.
+
+Provider-charge observation collection requires migration 064 before deploying
+the matching API and worker code. It adds request/settlement tables without
+rewriting approval, effect, task, result, conversation or historical fee data.
+Updated workers must durably record a request start before an instrumented
+OpenRouter call; missing tables, failed commits or stale ownership prevent that
+dispatch. A failed settlement leaves explicit pending evidence, so recovery
+must not re-execute a provider call to obtain another usage response.
+
+Rollback retains the observation tables and rows. Older workers/readers remain
+compatible with existing execution contracts but do not collect or display
+this evidence; their work remains unmeasured. This migration does not add a
+spend reservation, price lookup, provider polling, historical backfill or hard
+USD cap. Apply and verify it on a disposable database before normal rollout;
+the saved pilot database is not part of automated verification.
 
 Conversational resume requires migration 057 after the existing 056 pause
 ledger. Apply it before enabling the matching API and web writers; deploy both

@@ -32,6 +32,7 @@ from api.routes import agents as agents_route
 from api.routes import analytics as analytics_route
 from api.routes import health as health_route
 from api.routes import llm_config as llm_config_route
+from api.routes import provider_sessions as provider_sessions_route
 from api.routes import overview as overview_route
 from api.routes import validation as validation_route
 from api.routes import copy_revisions as copy_revisions_route
@@ -83,6 +84,7 @@ if FastAPI:
     app.include_router(analytics_route.router)
     app.include_router(health_route.router)
     app.include_router(llm_config_route.router)
+    app.include_router(provider_sessions_route.router)
     app.include_router(overview_route.router)
     app.include_router(validation_route.router)
     app.include_router(copy_revisions_route.router)

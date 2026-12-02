@@ -620,19 +620,24 @@ The theory explains *why* it works. The demo shows *that* it works.
 ## Start the app (local)
 ```bash
 # Backend
-DATABASE_PATH=./tmp/local.db uv run uvicorn api.main:app --reload --port 8000
+DATABASE_PATH=./tmp/local.db make run-backend
 
 # Frontend
 cd web
-npm run dev
+pnpm dev
 ```
 
 ## Core Pages
-- **Chat** (`/`) — generate intent + evidence
+- **Conversation** (`/`) — review a supported objective and confirm governed run creation
+- **Runs** (`/runs`) — supervise execution and inspect verified outcomes
+- **Interventions** (`/interventions`) — review approvals and recovery decisions
 - **Alignment** (`/alignment`) — intent + goals + research alignment
 - **Evidence** (`/evidence`) — winners, signals, next actions
 - **Simulation** (`/simulation`) — optimize copy + feeds, re‑test
 - **Experiments** (`/experiments`) — lab loop + batteries
+
+Use `README.md` for installation and `docs/operator-experience.md` for the
+current operator loop; the lab pages above remain advanced workflows.
 
 ## Evidence tabs
 - **Evidence** — ranked open‑web results

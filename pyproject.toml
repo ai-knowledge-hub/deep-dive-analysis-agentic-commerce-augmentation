@@ -5,13 +5,22 @@ description = "Empowerment-first contextual commerce platform"
 authors = [{ name = "Performics Labs" }]
 readme = "README.md"
 requires-python = ">=3.10"
+# Maintain direct requirements here; regenerate the pip export with make requirements-export.
 dependencies = [
     "fastapi>=0.105.0",
+    "uvicorn[standard]>=0.23.0",
     "requests>=2.31.0",
     "python-dotenv>=1.0.0",
     "pydantic-settings>=2.7.0",
+    "pydantic>=2.7.0",
     "google-auth>=2.25.0",
     "google-genai>=0.1.0",
+    "numpy>=1.24.0",
+    "svix>=1.13.0",
+    "jsonschema>=4.18.0",
+    "referencing>=0.28.4",
+    # Preserve the local embedding fallback included in the full app install.
+    "sentence-transformers>=2.2.0",
     # Keep local embedding stack compatible with sentence-transformers/transformers.
     "huggingface-hub>=0.34.0,<1.0",
 ]
@@ -20,7 +29,7 @@ dependencies = [
 dev = [
     "ruff==0.16.1",
     "pytest>=9.0.0",
-    "uvicorn[standard]>=0.23.0",
+    "httpx>=0.28.1",
 ]
 
 [tool.uv]

@@ -1,5 +1,11 @@
 # Safety Analysis
 
+The supplementary [OpenRouter session connection review](../debug/2026-12-01-session-provider-verification.md)
+records ephemeral credential lifetime, immutable reviewed model/budget binding,
+exact-action execution and disconnect races. Connection grants no action
+approval, and disconnection reverses no already dispatched effect. Existing
+beta exclusions, reservation gaps and broader control statuses remain unchanged.
+
 Status: current
 Last updated: 2026-10-11
 
@@ -145,3 +151,38 @@ rechecked under the final creation lock; deletion, loss of control identity or
 replacement rejects confirmation. Supplemental prerequisite and real capability
 selection evidence is recorded in the
 [2026-10-13 rereview report](../debug/2026-10-13-conversation-workspace-rereview.md).
+
+Phase 2 provider-charge observations supplement CA-05 feedback and SC-13 without
+certifying SC-07 resource reservations. The host binds each OpenRouter request
+to an already-authorized effect and a live lease before dispatch. Its append-only
+usage observation survives later capability failure or lost ownership, but
+cannot authorize another request, accept a task result or establish completion.
+Unknown charges are never zero; observed credits and USD output estimates are
+separate. Hard spend caps and complete provider coverage remain unverified.
+The focused transport/runtime portfolios are
+`tests/modules/test_provider_usage_transport.py` and
+`tests/modules/test_provider_usage_runtime.py`; catalog control statuses remain
+unchanged.
+
+Predeclared OpenRouter budget evidence adds a fresh-run declaration, current
+same-key cap feedback before each enrolled dispatch, unknown-charge blocking
+and a quiescent terminal audit. Request/checkpoint writes share one durable
+transaction; a committed start without a returned charge stays unresolved.
+An exact ceiling and provider counter must reconcile before a seal, and counter
+rounding tolerance never permits an overrun. Enrolled chat reads and uncovered
+paid model/embedding paths cannot silently spend outside the key evidence.
+These tests supplement CA-05 feedback and SC-13, not SC-07 hierarchical
+reservations or a guarantee of zero overspend. A budget outcome does not grant
+approval, accept a task result, certify completion or close Phase 2. The
+portfolios are `tests/modules/test_provider_budget_evidence.py`,
+`tests/modules/test_provider_budget_transport.py` and
+`tests/modules/test_provider_budget_migration.py`; catalog statuses are unchanged.
+
+The explicit v2 credit-only policy does not require BYOK inclusion in the key
+limit; the default v1 policy still does. Both reject nonzero BYOK counters,
+BYOK/unknown request charges and non-reconciling totals. v2 fixes its narrower
+coverage in the immutable declaration and outcome and cannot be selected at
+seal time. It certifies neither BYOK routing prevention nor external invoice
+limits: acceptance requires a workspace without separate provider keys. Tests
+in `tests/modules/test_provider_budget_credit_only.py` supplement these existing
+feedback controls without certifying SC-07 reservations or a hard spending cap.

@@ -1,0 +1,43 @@
+"use client";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { useAIProviders } from "./AIProvidersContext";
+import "./providers.css";
+
+export function AIProvidersDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const providers = useAIProviders();
+  const dialog = useRef<HTMLDialogElement>(null), title = useId(), modelId = useId(), limitId = useId();
+  const [query, setQuery] = useState(""), [model, setModel] = useState(""), [ceiling, setCeiling] = useState("5");
+  useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); else if (!open && dialog.current?.open) dialog.current?.close(); }, [open]);
+  useEffect(() => { setModel(providers?.session.model ?? ""); }, [providers?.session.model]);
+  const session = providers?.session;
+  const models = (session?.models ?? []).filter((item) => `${item.name} ${item.id}`.toLowerCase().includes(query.toLowerCase()));
+  const selected = session?.models?.find((item) => item.id === model);
+  return <dialog ref={dialog} className="ai-providers-dialog" aria-labelledby={title} onClose={() => { setQuery(""); onClose(); }}>
+    <header><div><p className="provider-eyebrow">Your model access</p><h1 id={title}>AI providers</h1></div><button type="button" autoFocus onClick={() => dialog.current?.close()} aria-label="Close AI providers">Close</button></header>
+    <p>Connect your account and choose a model for new demo runs. Existing runs keep their reviewed provider and model.</p>
+    <section className="provider-connection"><div className="provider-heading"><h2>OpenRouter</h2><span>{session?.connected ? "Connected for this session" : "Not connected"}</span></div>
+      <p>You pay OpenRouter directly for model usage. Connecting and listing models runs no inference.</p>
+      {!session?.connected ? <form action="/api/ai-providers" method="post" onSubmit={(event) => { event.preventDefault(); void providers?.connect(ceiling); }}>
+        <label htmlFor={limitId}>Key credit limit</label><input id={limitId} name="ceiling" type="number" min="0.01" max="100" step="0.01" required value={ceiling} onChange={(event) => setCeiling(event.target.value)} />
+        <small>OpenRouter will ask you to authorize a separate demo key, with a suggested one-hour expiry. A finite non-resetting limit is required.</small>
+        <button type="submit" className="provider-primary" disabled={!providers || providers.busy}>{providers?.busy ? "Connecting…" : "Connect OpenRouter"}</button>
+      </form> : <>
+        <dl><dt>Credit ceiling</dt><dd>{session.ceiling} OpenRouter credits</dd><dt>Connection ends by</dt><dd>{session.expires_at ? new Date(session.expires_at).toLocaleTimeString() : "—"}</dd></dl>
+        <form action="/api/ai-providers" method="post" onSubmit={(event) => { event.preventDefault(); if (model) void providers?.select(model); }}>
+          <label htmlFor={`${modelId}-search`}>Find a model</label><input id={`${modelId}-search`} name="search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search models or providers" />
+          <label htmlFor={modelId}>Model for new runs</label><select id={modelId} name="model" required value={model} onChange={(event) => setModel(event.target.value)} disabled={providers?.busy}>
+            <option value="">Choose a model</option>{!models.some((item) => item.id === model) && selected && <option value={selected.id}>{selected.name}</option>}
+            {models.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id}</option>)}
+          </select>
+          {!models.length && <p>No matching models. Try another search.</p>}
+          <button type="submit" className="provider-primary" disabled={providers?.busy || !model || model === session.model}>{providers?.busy ? "Saving…" : "Use this model"}</button>
+        </form>
+        {session.model && <p role="status">Selected: {session.model}</p>}
+        <button type="button" disabled={providers?.busy} onClick={() => void providers?.disconnect()}>Disconnect OpenRouter</button>
+      </>}
+    </section>
+    <p className="provider-memory-note">Credentials stay in server memory, never in browser storage or app files. Closing or reloading this page disconnects; two minutes without a visible active tab also expires access. New paid calls stop; requests already sent may finish. A lost connection cannot be recovered after a server restart.</p>
+    <p className="provider-memory-note">Disconnect forgets our copy. You can revoke the separate demo key in your <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter key settings</a>. External provider invoices are outside the credit-only budget.</p>
+    {providers?.error && <p role="alert">{providers.error}</p>}
+  </dialog>;
+}

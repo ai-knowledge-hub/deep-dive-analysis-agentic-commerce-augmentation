@@ -25,13 +25,16 @@ Current product direction:
   See `docs/platform-modernisation-plan-v2.md`.
 - **Agent-first execution fabric**: principal-aware runs for humans, internal agents, and external agents; policy profiles; tool/skill lineage; registry-pinned actions; runtime receipt validation.
   See `docs/agentic-layer.md`.
-- **Human control plane**: Inbox, Runs, Interventions, and Insights are the primary UX; Lab remains available as an advanced bench.
+- **Human workspace**: Home is the conversation-first entry point, with Inbox,
+  Runs, Interventions, and Insights for structured supervision. Lab remains
+  available as an advanced bench.
   See `docs/operator-experience.md`.
 - **Usability simplification gate**: primary product surfaces use operator language first and hide internal mechanisms behind explanation, audit, admin, or lab affordances.
   See `docs/usability-simplification-gate.md`.
-- **Next build track**: define workflow lifecycle contracts, task/delegation
-  schemas, and the first STPA control structure before implementing the
-  chat-first vertical slice.
+- **Migration status**: Phase 1 contracts are established and the Phase 2
+  conversation workspace is implemented over the sequential runtime. Phase 2
+  acceptance remains incomplete; the durable workflow kernel and bounded
+  parallel agents are later phases.
   See `docs/platform-modernisation-plan-v2.md`.
 
 ---
@@ -54,11 +57,16 @@ It does **not** claim guaranteed production ranking outcomes from lab scores alo
 
 The daily product loop is:
 
-1. Start in **Inbox** to see what needs attention.
-2. Open **Runs** to understand what the agent is doing.
-3. Use **Interventions** when a decision, approval, retry, or recovery is required.
+1. Start in **Home** to describe a supported experiment objective, review its
+   exact plan and limits, and explicitly confirm creation of a governed run.
+2. Use **Inbox** to triage attention and **Runs** to supervise execution.
+3. Review and confirm individual actions through the run conversation or
+   **Interventions**. Creating a run does not approve its actions.
 4. Review **Insights** to see what changed and what the system recommends next.
-5. Use **Lab** only when deeper manual investigation is needed.
+5. Use **Lab** when deeper manual investigation is needed.
+
+Execution status alone does not prove the objective is complete. Inspect the
+verified completion decision, evidence, and projection freshness in Runs.
 
 ## Internal Learning Loop
 
@@ -232,33 +240,56 @@ This separation keeps experiment UX focused on design/run/analyze while validati
 
 ```bash
 cp .env.example .env.local
-uv sync --extra dev
-uv run uvicorn api.main:app --reload --port 8000
+uv sync --locked --extra dev
+make run-backend
 ```
 
-Note: `make lint` and `make format` require dev dependencies (`uv sync --extra dev`) because `ruff` is installed via the `dev` extra.
+`pyproject.toml` is the maintained dependency source, `uv.lock` pins its resolved
+versions, and `requirements.txt` is the generated, hashed pip export of the
+same full application and dev environment. The local embedding fallback is
+included. CI uses the locked uv installation above.
+
+For pip-compatible installation, create `.venv` with `python3 -m venv .venv`,
+then run `make install`. The target installs the generated requirements with
+hash verification, using uv when available or that environment's pip otherwise.
+
+Make commands prefer `.venv`, then the older `venv` directory, then `python3`.
+Include `--extra dev` when syncing a development environment so pytest and Ruff
+remain installed. A runtime-only sync intentionally omits those tools.
+
+After changing direct requirements, update the lock and pip export together:
+
+```bash
+uv lock
+make requirements-export
+make requirements-check
+```
+
+Manifest generation/checking requires uv (CI pins `0.9.2`). The check rejects a
+stale lock or requirements export; edit `pyproject.toml` rather than maintaining
+a second dependency list in `requirements.txt`.
 
 ### Frontend
 
 ```bash
 cd web
-cp ../.env.example .env.local
-pnpm install
+cp .env.local.example .env.local
+pnpm install --frozen-lockfile
 pnpm dev
 ```
+
+Configure frontend authentication and the server-only operator gateway settings
+as described in [the web setup guide](web/README.md).
 
 Frontend tests:
 
 ```bash
 cd web
-pnpm install
 pnpm test
 ```
 
-If `pnpm test` fails with `vitest: command not found`, run `pnpm install` again in `web/` to pull the new test dependencies.
-
 Open:
-- Control plane: `http://localhost:3000`
+- Conversation workspace: `http://localhost:3000`
 - Runs: `http://localhost:3000/runs`
 - Lab bench: `http://localhost:3000/lab`
 
@@ -273,14 +304,24 @@ Canonical DB bootstrap/migration sources:
 - migrations: `shared/db/migrations/*.sql`
 
 ```bash
-rm -f ./tmp/local.db
 DATABASE_PATH=./tmp/local.db make db-init
-DATABASE_PATH=./tmp/local.db make seed-demo
-DATABASE_PATH=./tmp/local.db make seed-canonical
-DATABASE_PATH=./tmp/local.db make seed-demo-acme
-DATABASE_PATH=./tmp/local.db make db-validate-migrate
-DATABASE_PATH=./tmp/local.db make db-migrate
-DATABASE_PATH=./tmp/local.db uv run uvicorn api.main:app --reload --port 8000
+DATABASE_PATH=./tmp/local.db make run-backend
+```
+
+Initialization preserves an existing database and applies pending migrations.
+`db-init`, `db-migrate`, and the compatibility alias `db-validate-migrate`
+currently call the same initializer; the alias is not an independent validation
+gate. Use `make db-reset` only when intentionally discarding local data.
+
+For optional demo data, use a separate disposable database. The Acme seed
+replaces that demo tenant's data, so do not run it against saved pilot work:
+
+```bash
+DATABASE_PATH=./tmp/demo.db make db-init
+DATABASE_PATH=./tmp/demo.db make seed-demo
+DATABASE_PATH=./tmp/demo.db make seed-canonical
+DATABASE_PATH=./tmp/demo.db make seed-demo-acme
+DATABASE_PATH=./tmp/demo.db make run-backend
 ```
 
 Useful helpers:
@@ -346,25 +387,29 @@ Loop maintenance can run:
 
 ## Testing and Quality Gates
 
-Install dev tools first (includes `ruff`):
+Install the full backend tools first (includes `ruff`):
 
 ```bash
-uv sync --extra dev
+make install
 ```
 
-If you see `No module named ruff` when running `make lint` or `make format`, run `uv sync --extra dev` again in the repo root.
-
 ```bash
+make requirements-check
 make lint
-make format
 make arch-check
 make bloat-check
 make script-entrypoint-check
+make safety-traceability-check
+make security-traceability-check
+make docs-check
 make test
-make web-lint
-make web-complexity-check
-make web-ui-language-check
+make web-verify
+git diff --check
 ```
+
+`make web-verify` runs frontend lint, types, tests, UI language, complexity, and
+the production build, matching CI. `make format` rewrites Python files; use it
+deliberately rather than as a read-only verification step.
 
 Architecture checks are part of CI and enforce layer boundaries, command-route boundaries, import-cycle detection, coupling/dependency-depth thresholds, and per-function complexity caps. Bloat checks block file-size growth in known hotspots. The frontend complexity check applies the same idea to TS/TSX imports, cycles, page coupling, relative import depth, and component/function complexity. The UI language check keeps internal mechanism terms out of primary operator surfaces.
 
@@ -372,19 +417,14 @@ Architecture checks are part of CI and enforce layer boundaries, command-route b
 
 ## Current Build Checkpoint
 
-Completed foundation:
-- Agent runtime persistence, policy profiles, skills/tools registry, registry release/audit trail, command preflight, retries, structured recovery proposals, compensating recommendations, and control-plane surfaces.
-- Backend cleanup has split the agent runtime into `capabilities/`, `commands/`, `registry/`, and `runtime/` subpackages.
-- Command routes are thin HTTP adapters; command orchestration lives in `application/services/agent_runtime/commands/service.py`.
-- Harness profiles now define default run mode, policy posture, fallback/retry/memory strategy, and stopping conditions; run creation applies default harnesses from agent profiles, rejects mismatched autonomy posture, and recovery commands use harness retry/fallback defaults.
-- Primary operator surfaces now use the flattened control-plane visual language; the current user guide lives in `docs/operator-experience.md`.
+Use [the canonical modernisation plan](docs/platform-modernisation-plan-v2.md)
+for phase status, acceptance gates, and the next delivery sequence, and
+[the operator guide](docs/operator-experience.md) for current product behavior.
 
-Remaining build tracks:
-- External-agent job APIs with idempotency, retry-safe responses, scoped credentials, and signed execution receipts.
-- Persistent tenant-specific harness/agent-profile defaults plus Interventions visibility for active harness posture.
-- Real ACP/UCP/browser/CLI fallback execution adapters with narrow permissions and policy review for external side effects.
-- Control-plane UX simplification so Inbox/Runs are primary, Lab is advanced, duplicate dashboards shrink, and risky work flows through Interventions.
-- Continued source hygiene on large frontend pages and remaining hotspots, guarded by bloat and architecture checks.
+The [Phase 2 pilot record](docs/debug/2026-10-24-phase2-live-pilot.md) describes
+local recovery and result-presentation work alongside the remaining provider,
+cost-accounting, authentication, and usability acceptance limits. Local fixes
+and passing automated checks do not establish the Phase 2 exit gate.
 
 ---
 

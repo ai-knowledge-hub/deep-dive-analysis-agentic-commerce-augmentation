@@ -7,11 +7,15 @@ import { RunCreationDecision } from "./RunCreationDecision";
 import { useOperatorWorkspace } from "./useOperatorWorkspace";
 import { WorkspaceShell } from "./WorkspaceShell";
 import { WorkspaceDetails } from "./WorkspaceDetails";
+import { SessionRunControls } from "../providers/SessionRunControls";
+import { useAIProviders } from "../providers/AIProvidersContext";
 
 export function OperatorWorkspace({ workspace, runs, userId }: {
   workspace: ReturnType<typeof useOperatorWorkspace>; runs: AgentRun[]; userId: string | null;
 }) {
   const { history, reply, busy, error } = workspace;
+  const providers = useAIProviders();
+  const needsProvider = process.env.NEXT_PUBLIC_SESSION_PROVIDERS_REQUIRED === "true" && !(providers?.session.connected && providers.session.model);
   const messages = useMemo(() => restoreWorkspaceMessages(history), [history]);
   const empty = !history && !busy;
   return <WorkspaceShell conversations={workspace.conversations} activeId={history?.session_id}
@@ -29,8 +33,10 @@ export function OperatorWorkspace({ workspace, runs, userId }: {
       {history?.run ? <>
         <div className="workspace-run-progress"><span>Run status: {history.run.status}</span><button type="button" disabled={busy} onClick={() => void workspace.refresh()}>Refresh run progress</button>
           <small>Snapshot: {history.as_of ? new Date(history.as_of).toLocaleString() : "loaded from the server"}. Completion requires verified evidence.</small></div>
+        {history.run.error && <p role="alert">{history.run.error}</p>}
         <details className="workspace-creation-record"><summary>Run creation decision</summary><RunCreationDecision proposal={history.confirmed_proposal ?? null} receipt={workspace.receipt} busy={busy} onConfirm={() => void workspace.confirm()} /></details>
         {history.actions_has_more && <p>The action list is partial. Inspect Runs for older actions.</p>}
+        <SessionRunControls key={history.run.id} run={history.run} actions={history.actions} onRefresh={workspace.refresh} />
         <OperatorConsoleChat key={`${workspace.generation}:${history.session_id}`} run={history.run} actions={history.actions} events={history.events} userId={userId}
           selectedAction={null} nextRecommendedAction={{ action: null, guardrails: [], hint: "Ask about the next action" }} presentation="workspace" detailsTarget={evidenceTarget}
           draftValue={workspace.draft} onDraftChange={workspace.setDraft} showCreationDecision={false} initialSessionId={history.session_id} initialMessages={messages} onCommandCommitted={workspace.refresh} />
@@ -44,7 +50,8 @@ export function OperatorWorkspace({ workspace, runs, userId }: {
         <RunCreationDecision proposal={workspace.proposal} receipt={workspace.receipt} busy={busy} onConfirm={() => void workspace.confirm()} />
         <form className="workspace-composer" onSubmit={(event) => { event.preventDefault(); if (workspace.draft.trim()) void workspace.send(workspace.draft.trim()); }}>
           <label className="workspace-sr-only" htmlFor="objective">Your objective</label><textarea id="objective" value={workspace.draft} maxLength={2000} onChange={(e) => workspace.setDraft(e.target.value)} placeholder="Compare a candidate with the control…" rows={3} required disabled={busy} />
-          <div><span>One existing experiment</span><button className="workspace-submit" type="submit" disabled={busy || !workspace.ready || !workspace.draft.trim()}>{busy ? "Preparing…" : workspace.proposal ? "Revise objective" : "Review objective"}</button></div>
+          {needsProvider && <p>Open your account menu → AI providers to connect OpenRouter and choose a model for a new demo run.</p>}
+          <div><span>One existing experiment</span><button className="workspace-submit" type="submit" disabled={busy || needsProvider || !workspace.ready || !workspace.draft.trim()}>{busy ? "Preparing…" : workspace.proposal ? "Revise objective" : "Review objective"}</button></div>
         </form>
         <details className="workspace-recent-runs"><summary>Continue a recent run</summary><label htmlFor="existing-run">Choose a run</label><select id="existing-run" value="" disabled={busy || !workspace.ready} onChange={(event) => { if (event.target.value) void workspace.open(event.target.value); }}>
           <option value="">Choose a run</option>{runs.map((run) => <option key={run.id} value={run.id}>{String(run.objective?.goal ?? run.id)} · {run.status}</option>)}

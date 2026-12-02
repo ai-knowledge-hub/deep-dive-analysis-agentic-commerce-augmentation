@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace, field
 from typing import Any, Optional
 
 import requests
 
 from shared.config.env import get_settings
 from shared.llm.clients.base import LLMClient
+from shared.llm.openrouter_accounting import openrouter_request
+from shared.llm.openrouter_budget import credential_fingerprint, read_key_budget
+from shared.llm.session_scope import session_credentials
+from domain.workflow.provider_errors import ProviderSessionUnavailable
 
 OPENROUTER_API_BASE = "https://openrouter.ai/api/v1/chat/completions"
 
 
 @dataclass
 class OpenRouterConfig:
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     model: str = "meta-llama/Meta-Llama-3-8B-Instruct"
     temperature: float = 0.3
     max_tokens: int = 1024
@@ -40,14 +44,15 @@ class OpenRouterLLMClient(LLMClient):
 
     def __init__(self, config: OpenRouterConfig | None = None) -> None:
         self.config = config or OpenRouterConfig.from_settings()
-        if not self.config.api_key:
+        if not self.config.api_key and session_credentials() is None:
             raise ValueError(
                 "OPENROUTER_API_KEY must be set when using LLM_PROVIDER=openrouter"
             )
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, config=None) -> dict[str, str]:
+        config = config or self.config
         headers = {
-            "Authorization": f"Bearer {self.config.api_key}",
+            "Authorization": f"Bearer {config.api_key}",
             "Content-Type": "application/json",
         }
         if self.config.site_url:
@@ -57,21 +62,69 @@ class OpenRouterLLMClient(LLMClient):
         return headers
 
     def _request(self, messages: list[dict[str, str]]) -> str:
+        session = session_credentials()
+        config = (
+            replace(self.config, api_key=session["api_key"], model=session["model"])
+            if session
+            else self.config
+        )
         payload = {
-            "model": self.config.model,
+            "model": config.model,
             "messages": messages,
             "temperature": self.config.temperature,
             "max_tokens": self.config.max_tokens,
         }
-        response = requests.post(
-            OPENROUTER_API_BASE, headers=self._headers(), json=payload, timeout=60
-        )
-        if response.status_code >= 400:
-            raise requests.HTTPError(
-                f"OpenRouter error {response.status_code}: {response.text}",
-                response=response,
-            )
-        data = response.json()
+
+        def require_current_session():
+            if session is not None:
+                try:
+                    current = session_credentials()
+                except Exception:
+                    raise ProviderSessionUnavailable(
+                        "The reviewed OpenRouter session is unavailable before dispatch"
+                    ) from None
+                if current != session:
+                    raise ProviderSessionUnavailable(
+                        "The reviewed OpenRouter session changed before dispatch"
+                    )
+
+        def read_budget():
+            # A counter recheck must not reuse credentials revoked while waiting.
+            require_current_session()
+            return read_key_budget(config.api_key)
+
+        with openrouter_request(
+            payload,
+            credential_fingerprint=credential_fingerprint(config.api_key),
+            read_budget=read_budget,
+        ) as observation:
+            # Budget inspection can block on the network. Recheck a session
+            # revoked during that inspection immediately before dispatch.
+            require_current_session()
+            try:
+                response = requests.post(
+                    OPENROUTER_API_BASE,
+                    headers=self._headers(config),
+                    json=payload,
+                    timeout=60,
+                )
+            except requests.RequestException:
+                raise requests.RequestException(
+                    "OpenRouter request could not complete."
+                ) from None
+            if response.status_code >= 400:
+                observation.response(None, outcome="provider_error")
+                raise requests.HTTPError(
+                    f"OpenRouter request failed (HTTP {response.status_code}).",
+                )
+            try:
+                data = response.json(parse_float=str)
+            except ValueError:
+                observation.response(None, outcome="invalid_response")
+                raise ValueError("OpenRouter returned an invalid response.") from None
+            # Persist usage before model content is decoded or domain work can
+            # fail. Model-authored text is never an accounting source.
+            observation.response(data, outcome="response")
         choices = data.get("choices") or []
         if not choices:
             return ""

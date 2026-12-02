@@ -19,6 +19,9 @@ def _load_dotenv_files() -> None:
 
 
 class Settings(BaseSettings):
+    session_providers_required: bool = Field(
+        default=False, validation_alias="SESSION_PROVIDERS_REQUIRED"
+    )
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
     app_env: Literal["local", "dev", "prod"] = Field(
@@ -181,9 +184,7 @@ class Settings(BaseSettings):
         default=60,
         ge=30,
         le=300,
-        validation_alias=AliasChoices(
-            "OPERATOR_COMMAND_BFF_ASSERTION_MAX_TTL_SECONDS"
-        ),
+        validation_alias=AliasChoices("OPERATOR_COMMAND_BFF_ASSERTION_MAX_TTL_SECONDS"),
     )
     registry_approval_signing_secret: str | None = Field(
         default=None,

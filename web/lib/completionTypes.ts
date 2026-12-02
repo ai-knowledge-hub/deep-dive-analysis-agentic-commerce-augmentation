@@ -25,7 +25,7 @@ export type AgentRunCompletion = {
     authoritative_event_sequence: number;
     accepted_result_ids: string[];
     evidence_ids: string[];
-    blockers: unknown[];
+    blockers: unknown[] | Record<string, string[]>;
     missing_requirements: string[];
     partial_failures: {
       missing_result_task_ids: string[];

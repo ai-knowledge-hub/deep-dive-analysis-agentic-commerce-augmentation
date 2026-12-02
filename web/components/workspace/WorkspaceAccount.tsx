@@ -1,14 +1,28 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import { isMockAuthEnabled } from "../../lib/auth";
 import { useTenant } from "../tenant/TenantProvider";
+import { AIProvidersDialog } from "../providers/AIProvidersDialog";
 
-export function WorkspaceAccount() {
+export function WorkspaceAccount({ dark = false }: { dark?: boolean }) {
   const tenant = useTenant();
+  const [providersOpen, setProvidersOpen] = useState(false);
   const client = tenant.clients.find((item) => item.id === tenant.clientId);
   const brands = client?.brands ?? [];
   const brand = brands.find((item) => item.id === tenant.brandId);
+  // Clerk portals do not inherit the workspace's CSS custom properties.
+  const appearance = {
+    variables: {
+      colorBackground: dark ? "#111111" : "#ffffff",
+      colorText: dark ? "#f4f3ed" : "#111111",
+      colorTextSecondary: dark ? "#b5b4b0" : "#62625f",
+      colorNeutral: dark ? "#f4f3ed" : "#111111",
+      colorInputBackground: dark ? "#000000" : "#ffffff",
+      colorInputText: dark ? "#f4f3ed" : "#111111",
+    },
+    elements: { userButtonPopoverCard: `workspace-account-popover workspace-account-popover--${dark ? "dark" : "light"}` },
+  };
   return <div className="workspace-account">
     <small>{tenant.clientName || tenant.clientId || "Select a tenant"}</small>
     {tenant.isAdminMode && <a href="/admin">Admin</a>}
@@ -23,8 +37,9 @@ export function WorkspaceAccount() {
         <option value="">None</option>{brand?.products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
     </details>}
-    {isMockAuthEnabled() ? <small>Mock auth active</small> : <div className="workspace-auth">
-      <SignedOut><SignInButton /><SignUpButton /></SignedOut><SignedIn><UserButton /></SignedIn>
+    <AIProvidersDialog open={providersOpen} onClose={() => setProvidersOpen(false)} />
+    {isMockAuthEnabled() ? <><button type="button" onClick={() => setProvidersOpen(true)}>AI providers</button><small>Mock auth active</small></> : <div className="workspace-auth">
+      <SignedOut><SignInButton /><SignUpButton /></SignedOut><SignedIn><UserButton appearance={appearance}><UserButton.MenuItems><UserButton.Action label="AI providers" labelIcon={<span aria-hidden="true">◇</span>} onClick={() => setProvidersOpen(true)} /></UserButton.MenuItems></UserButton></SignedIn>
     </div>}
   </div>;
 }
