@@ -41,59 +41,6 @@ def client(tmp_path, monkeypatch):
     return TestClient(app)
 
 
-def _create_failed_run(*, allowed_capabilities: list[str], **overrides) -> dict:
-    deps = default_deps()
-    return deps.agent_runs.create_agent_run(
-        client_id=CLIENT_ID,
-        brand_id=None,
-        product_id=None,
-        experiment_id=None,
-        objective={},
-        allowed_capabilities=allowed_capabilities,
-        capability_versions={},
-        budgets={},
-        approval_policy={},
-        requires_approval=True,
-        run_mode="auto_execute_safe",
-        state="failed",
-        status="failed",
-        **overrides,
-    )
-
-
-def _create_failed_variant_action(run_id: str) -> dict:
-    deps = default_deps()
-    return deps.agent_actions.create_agent_action(
-        agent_run_id=run_id,
-        sequence=1,
-        status="failed",
-        capability_name="run_variant",
-        capability_version="v1",
-        inputs={"experiment_id": "exp-1", "variant_selection": "top_1"},
-        outputs={},
-        inputs_hash="inputs-1",
-        outputs_hash=None,
-        rationale="Original variant run failed.",
-        confidence=0.55,
-        snapshot_version=None,
-        hypothesis_id=None,
-        variant_id=None,
-        validation_job_id=None,
-        tool_id="experiment.run_variant",
-        skill_id="optimize-product-representation",
-        effect_class="write_low_risk",
-        error="Transient execution failure.",
-    )
-
-
-def _command_body(command_type: str, **extra) -> dict:
-    return {
-        "client_id": CLIENT_ID,
-        "user_id": USER_ID,
-        "command_type": command_type,
-        **extra,
-    }
-
 def test_operator_retry_uses_harness_default_checkpoint_strategy(client: TestClient):
     deps = default_deps()
     run = deps.agent_runs.create_agent_run(
@@ -554,4 +501,3 @@ def test_change_plan_preflight_blocks_unallowed_recovery_capability(
     preflight = response.json()["preflight"]
     assert preflight["allowed"] is False
     assert "not allowed" in preflight["blockers"][0]
-

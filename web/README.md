@@ -36,7 +36,8 @@ pnpm verify
 ```
 
 This includes lint, types, Vitest, UI language, complexity, and a production
-build. Use `pnpm test` for the focused unit/component suite. Browser acceptance
-is separate (`pnpm test:e2e`); neither command establishes real-provider or
-human usability acceptance. Keep pilot-specific mock identity overrides out
-of the normal test environment.
+build. Use `pnpm test` for the focused unit/component suite. `pnpm test:e2e`
+separately checks route rendering with mock authentication; it does not exercise
+the complete objective/approval journey. Real Clerk, live providers and human
+usability require separate acceptance. Keep pilot-specific mock identity
+overrides out of the normal test environment.

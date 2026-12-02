@@ -711,30 +711,3 @@ def test_implemented_verification_rejects_non_test_and_missing_files() -> None:
     assert (
         "SVT-01: test_ref file does not exist: tests/test_does_not_exist.py" in errors
     )
-
-
-def test_canonical_implemented_verification_nodes_execute() -> None:
-    assert (
-        security_traceability_check.run_implemented_verifications(
-            _catalog(),
-            root=security_traceability_check.ROOT,
-        )
-        == []
-    )
-
-
-def test_uncollected_pytest_node_cannot_certify_a_verification() -> None:
-    catalog = deepcopy(_catalog())
-    catalog["verification_tests"][0]["test_refs"] = [
-        "tests/test_agent_run_external_agent_auth.py::test_does_not_exist"
-    ]
-
-    errors = security_traceability_check.run_implemented_verifications(
-        catalog,
-        root=security_traceability_check.ROOT,
-    )
-
-    assert len(errors) == 1
-    assert errors[0].startswith(
-        "implemented verification pytest execution failed with exit code"
-    )

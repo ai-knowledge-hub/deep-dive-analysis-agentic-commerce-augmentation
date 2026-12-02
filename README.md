@@ -411,6 +411,14 @@ git diff --check
 the production build, matching CI. `make format` rewrites Python files; use it
 deliberately rather than as a read-only verification step.
 
+Keep tests that detect a supported behavior or contract failure at a real
+boundary. Similar domain, database, API and browser assertions may protect
+different failures. Before retiring a behavioral test, identify retained coverage
+of the same defect at the same boundary; challenge it with a representative fault
+when uncertain. Keep temporary probes, source copies and build logs outside
+tracked source. Put lasting procedures in the existing topic guide and retain
+dated operational records only for useful outcomes, evidence and recovery limits.
+
 Architecture checks are part of CI and enforce layer boundaries, command-route boundaries, import-cycle detection, coupling/dependency-depth thresholds, and per-function complexity caps. Bloat checks block file-size growth in known hotspots. The frontend complexity check applies the same idea to TS/TSX imports, cycles, page coupling, relative import depth, and component/function complexity. The UI language check keeps internal mechanism terms out of primary operator surfaces.
 
 ---

@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 const routes = [
-  { path: "/", heading: "Control Plane" },
+  { path: "/", heading: "What would you like to improve?" },
   { path: "/inbox", heading: "Inbox" },
   { path: "/runs", heading: "Runs" },
   { path: "/interventions", heading: "Interventions" },
-  { path: "/learnings", heading: "Learnings" },
+  { path: "/learnings", heading: "Insights" },
   { path: "/validation", heading: "Validation" },
   { path: "/simulation", heading: "Simulation Sandbox" },
 ];
