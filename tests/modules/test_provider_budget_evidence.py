@@ -17,7 +17,7 @@ from api.runtime_composition import default_runtime
 from application.services.agent_runtime.runtime import AgentRuntimeError
 from application.services.agent_runtime.capabilities import CapabilityExecutionError
 from domain.workflow.provider_budget import key_blockers, verify_charges
-from infrastructure.db.agent import provider_budget
+import infrastructure.db.agent.provider_budget as provider_budget
 from infrastructure.db.core.connection import get_connection
 from shared.llm.clients.openrouter import OpenRouterConfig, OpenRouterLLMClient
 from shared.llm.openrouter_budget import read_key_budget

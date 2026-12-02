@@ -11,7 +11,7 @@ from domain.workflow.provider_budget import (
     credit_ceiling,
     key_blockers,
 )
-from infrastructure.db.agent import provider_budget
+import infrastructure.db.agent.provider_budget as provider_budget
 from shared.config.env import get_settings
 from shared.db.connection import set_database_path
 from shared.llm.openrouter_budget import read_key_budget

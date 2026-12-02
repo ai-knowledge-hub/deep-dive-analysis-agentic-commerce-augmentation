@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from infrastructure.db.agent import provider_budget
+import infrastructure.db.agent.provider_budget as provider_budget
 from shared.db.connection import get_connection
 from shared.db.migrations import MIGRATIONS_PATH, apply_migrations
 from shared.provider_usage import openrouter_observation

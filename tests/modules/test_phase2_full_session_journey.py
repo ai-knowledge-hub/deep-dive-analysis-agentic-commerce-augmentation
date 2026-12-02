@@ -12,7 +12,7 @@ from api.composition import default_deps
 from api.main import app
 from api.runtime_composition import default_completion_coordinator, default_worker
 from infrastructure.db.core.connection import get_connection
-from infrastructure.db.agent import provider_budget
+import infrastructure.db.agent.provider_budget as provider_budget
 from infrastructure.db.workflow.host_receipt_validation import validate_host_receipt
 from infrastructure.llm.gateway import generate
 from tests.modules.test_operator_workspace import workspace_api as workspace_api

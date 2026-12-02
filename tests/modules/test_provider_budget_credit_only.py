@@ -8,7 +8,7 @@ import pytest
 from application.services.agent_runtime.runtime import AgentRuntimeError
 from application.services.agent_runtime.capabilities import CapabilityExecutionError
 from domain.workflow.provider_budget import declaration_credit_only, key_blockers
-from infrastructure.db.agent import provider_budget
+import infrastructure.db.agent.provider_budget as provider_budget
 from infrastructure.db.core.connection import get_connection
 from scripts.ops import provider_budget_evidence as command
 from tests.modules.test_provider_budget_evidence import (

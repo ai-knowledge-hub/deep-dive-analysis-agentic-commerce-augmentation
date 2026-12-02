@@ -7,7 +7,7 @@ import json
 from domain.workflow.provider_usage import summarize_charges, validate_observation
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
-from infrastructure.db.agent import provider_budget
+import infrastructure.db.agent.provider_budget as provider_budget
 
 
 MAX_REQUESTS = 1000
