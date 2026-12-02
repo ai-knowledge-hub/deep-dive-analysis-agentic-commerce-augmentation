@@ -12,7 +12,7 @@ This was a moderated internal pilot, not the full usability study.
 The operator used the production-built local conversation workspace with mock
 authentication, a server-owned `mock-user-local` identity, tenant membership
 `client-acme` / `operator`, and no platform-admin bypass. Local Clerk acceptance
-was not demonstrated. Backend and worker explicitly used `tmp/local.db`.
+was not demonstrated. Backend and worker explicitly used `runtime-path:./tmp/local.db`.
 
 The human authorized the controlled experiment payload going to OpenRouter and
 personally confirmed run creation and the first action in the browser. The
@@ -34,7 +34,7 @@ human approval. No runtime code or authority records were patched to advance wor
 - Effect receipt: `host-completion:4476d596-e9ac-445a-b33f-24dd9a99f1a6`.
 
 Local evidence and a consistent SQLite backup are saved under the ignored
-`tmp/phase2-pilot-2026-10-24/` directory. Its `runtime-path:./tmp/phase2-pilot-2026-10-24/evidence-summary.json` omits raw
+`runtime-path:./tmp/phase2-pilot-2026-10-24/` directory. Its `runtime-path:./tmp/phase2-pilot-2026-10-24/evidence-summary.json` omits raw
 prompts and credentials. These local artifacts are not portable repository evidence.
 
 ## Findings
@@ -361,7 +361,7 @@ tied; the test was strengthened with an explicitly newer unrelated metric, then
 the same harmful change was detected. This establishes the bounded regression
 oracle rather than relying on ordering luck.
 
-Both a consistent copy and the original `tmp/local.db` were then resumed through
+Both a consistent copy and the original `runtime-path:./tmp/local.db` were then resumed through
 normal composition with runtime capability execution and socket connections
 forbidden. Each executed zero capabilities. The original run remains `running`
 at `baseline_scored`, with current completion (`incomplete`), current structure
@@ -660,7 +660,7 @@ intentional policy, test-fixture or documentation updates. One new credit-only
 test file was added. The original pilot database hash is unchanged. Local
 enrollment metadata, source hashes, the pre-enrollment database backup,
 verification logs and the scoped execution configuration remain under the
-ignored `tmp/phase2-acceptance-2026-11-28/` directory. No commit, push or Phase 2
+ignored `runtime-path:./tmp/phase2-acceptance-2026-11-28/` directory. No commit, push or Phase 2
 exit certification was performed.
 
 ## Terra session acceptance preparation — 2026-12-01
@@ -734,7 +734,7 @@ summary became a candidate. The focused pilot recovery, provider usage,
 research parsing and session connection suites passed **94 tests**; their
 passing result does not cover this live integration failure. The diagnostic,
 pre-action database backup and verification report are retained under
-`tmp/terra-phase2-acceptance-2026-12-01/`.
+`runtime-path:./tmp/terra-phase2-acceptance-2026-12-01/`.
 
 The immutable 5-credit declaration remains unchanged. No baseline action,
 retry, outcome sealing or further paid execution was attempted. The original
@@ -801,7 +801,7 @@ provider request. Transaction-time checks verified that every prior database
 row was retained unchanged. The original acceptance run and first Terra run
 retain their immutable 5-credit declarations and zero provider requests.
 Backups, fixture scope, mutation logs and read-rejection evidence are retained
-under the ignored `tmp/terra-session-recovery-2026-12-01/` directory.
+under the ignored `runtime-path:./tmp/terra-session-recovery-2026-12-01/` directory.
 
 The recovery budget must remain 5 credits under the same explicit credit-only
 policy. Reusing the old connection for another run is forbidden by enrollment:
@@ -856,7 +856,7 @@ First action `91cbd930-a6b6-49d0-90df-dfe108961278` prepares
 confirmation. All nine actions remain proposed, with zero effects, provider
 requests or retrieval snapshots. Both earlier runs, budgets and evidence are
 preserved, as is the original pilot database hash. Verification metadata is
-retained in `tmp/terra-session-recovery-2026-12-01/recovery-first-action-preflight.json`.
+retained in `runtime-path:./tmp/terra-session-recovery-2026-12-01/recovery-first-action-preflight.json`.
 No implementation source changed; live inference and Phase 2 acceptance remain
 pending.
 
@@ -888,7 +888,7 @@ The preservation comparison retained 1,956 prior records, excluding ordinary
 principal activity metadata, and verified both earlier runs and the original
 pilot database hash. Ongoing implementation files remain unchanged. The
 pre-action backup and scoped result report are retained under
-`tmp/terra-session-recovery-2026-12-01/`. The relevant session, real research,
+`runtime-path:./tmp/terra-session-recovery-2026-12-01/`. The relevant session, real research,
 retrieval, provider-usage and pilot-recovery suites passed **129 tests**.
 This demonstrates live session transport and rejection of unavailable evidence;
 it does not establish successful retrieval or Phase 2 acceptance.
@@ -952,7 +952,7 @@ transport and time are synthetic; no paid live probe is part of verification.
 All existing runs remain stopped or in their prior state. No live inference,
 new approval, retry, reconciliation, budget seal or recovery run is authorized
 by this fix. Checkpoints, the unchanged acceptance database backup and offline
-verification logs are retained under `tmp/research-failure-fix-2026-12-02/`.
+verification logs are retained under `runtime-path:./tmp/research-failure-fix-2026-12-02/`.
 The remaining Phase 2 live acceptance gate is still open.
 
 Final verification passed **2,020 backend tests, 1 skipped**, including **278
@@ -1014,7 +1014,7 @@ scope. It has protocol version zero, no snapshots and no run, approval or
 provider request. All prior rows were retained unchanged. Every earlier run,
 5-credit declaration and uncertain effect remains in its original state.
 Setup and preservation evidence are retained under
-`tmp/phase2-rehearsal-2026-12-02/`.
+`runtime-path:./tmp/phase2-rehearsal-2026-12-02/`.
 
 The old session has expired. The next live attempt requires a fresh RAM-only
 OpenRouter connection with the 5-credit ceiling, explicit Terra selection,
