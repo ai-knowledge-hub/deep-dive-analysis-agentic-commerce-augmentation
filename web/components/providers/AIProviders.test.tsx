@@ -25,7 +25,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("shows an accessible model picker and applies only explicit selection", async () => {
   render(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
-  expect(await screen.findByRole("combobox", { name: "Model for new runs" })).toHaveValue("provider/first");
+  const picker = await screen.findByRole("combobox", { name: "Model for new runs" });
+  await waitFor(() => expect(picker).toHaveValue("provider/first"));
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "provider/second" } });
   expect(screen.getByTestId("model")).toHaveTextContent("provider/first");
   fireEvent.click(screen.getByRole("button", { name: "Use this model" }));
