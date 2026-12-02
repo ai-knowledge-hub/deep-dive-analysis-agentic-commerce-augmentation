@@ -59,6 +59,9 @@ jobs:
           CATALOG_SOURCE: mock
           LLM_PROVIDER: openrouter
           OPENROUTER_API_KEY: test-key
+          EMBEDDING_PREFER_LOCAL: "true"
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
         run: make test
 
   frontend-quality:
