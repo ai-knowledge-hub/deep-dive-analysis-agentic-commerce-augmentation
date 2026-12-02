@@ -17,6 +17,7 @@ export function RunCreationDecision({ proposal, receipt, busy, onConfirm }: {
   return <section className="panel" aria-label="Run creation proposal">
     <h2>Review your objective</h2><p>{parameters.objective.goal}</p>
     <dl><dt>Product</dt><dd>{scope.product}</dd><dt>Experiment</dt><dd>{scope.experiment}</dd></dl>
+    {parameters.objective.provider_connection && <p>Model: {parameters.objective.provider_connection.model} via OpenRouter. Credit ceiling: {parameters.objective.provider_connection.ceiling}. Session access is required for paid work.</p>}
     <a href={`/experiments?experiment_id=${encodeURIComponent(parameters.experiment_id)}`}>Inspect the selected experiment</a>
     <ol>{plan.map((step, i) => <li key={i}>{workspaceActionLabel(step.capability_name)}</li>)}</ol>
     <p>Limits: {parameters.budgets.max_actions} actions, {parameters.budgets.max_variant_runs} candidate evaluation, ${parameters.budgets.max_cost_usd} recorded cost.</p>

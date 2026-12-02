@@ -1,7 +1,7 @@
 # Platform Modernisation Plan v2
 
 Status: canonical execution plan
-Last updated: 2026-10-06
+Last updated: 2026-12-01
 
 ## Purpose
 
@@ -122,13 +122,15 @@ At the start of Phase 2 the repository had two different conversation models:
 - product-discovery chat in Lab
 - predefined operator prompts and command controls in Runs
 
-Slice 2.1 now establishes the first shared gateway increment: `/runs` has a
-free-form, read-only operator conversation backed by a server-built execution
-snapshot, while Lab continues to use the existing discovery conversation on
-the same `/conversation` API boundary. Mutation intents remain in the
-Interventions control plane until later slices map them to exact governed
-commands. The remaining gap is promotion of this gateway to `/` and migration
-of Lab without creating another conversation architecture.
+Slice 2.1 established the first shared gateway increment in `/runs`, backed by
+a server-built execution snapshot. Subsequent Phase 2 slices added exact
+governed command proposals and separate human confirmations. Home (`/`) now
+mounts the private conversation workspace for bounded objective review and
+governed sequential-run creation; Lab retains its advanced discovery workflow.
+The remaining gate is end-to-end provider and human acceptance, not promotion
+of the workspace to Home. The local pilot and in-progress recovery evidence
+are recorded in `docs/debug/2026-10-24-phase2-live-pilot.md`; they do not certify
+Phase 2 completion or the Phase 3 workflow kernel.
 
 ### Workflow orchestration
 
@@ -612,6 +614,136 @@ individual approvals, history and evidence contracts. The sample route remains
 available for comparison. [Integration verification](debug/2026-10-15-workspace-integration-verification.md)
 records automated and isolated browser evidence; the real approved provider
 objective and human usability exit evidence remain pending.
+
+#### Phase 2 acceptance prerequisite: provider-charge observations
+
+Issue 172 still owns the real objective, strict provider-budget evidence,
+production-style Clerk access, and 5–7 operator sessions. This local
+increment records OpenRouter chat-request observations within already-approved
+sequential effects. Migration 064 adds immutable request starts and settlements,
+bound to the exact tenant, run, action, effect execution, requested model and
+request hash. A start commits before network dispatch and checks current effect
+scope and lease ownership. A late usage observation can survive lease loss,
+capability failure or cancellation without granting new execution authority.
+
+The adapter reads only provider response metadata; generated content cannot set
+its own bill. Decimal charges retain wire precision. The native account charge
+is recorded in OpenRouter credits, with upstream/BYOK cost kept separately, in
+accordance with [OpenRouter usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting).
+Missing, malformed or uncommitted usage stays unknown rather than becoming
+zero. Exact settlement retries are idempotent; a provider request cannot be
+attributed twice within a tenant. Read projections are scoped and bounded,
+report truncation, and retain request/effect provenance.
+
+The existing conversation answers cost questions from these host-owned facts
+and exposes the same observations in its snapshot. Coverage is explicitly
+limited to instrumented OpenRouter calls inside approved actions. Historical
+work, other providers, conversation calls, embeddings and external fees may be
+unmeasured. Existing USD output-estimate policy and completion criteria remain
+separate: observed credits are not silently converted into USD, substituted for
+approval, or treated as proof of a hard spending cap. No historical effect is
+repeated to reconstruct a missing charge. The saved pilot and Phase 2 exit
+decision remain open; this increment does not start Phase 3 or close SEC-16.
+
+#### Phase 2 acceptance prerequisite: predeclared OpenRouter budget evidence
+
+Migration 065 adds opt-in budget declarations for fresh, quiescent governed
+runs, before any action approval or effect history. A declaration fixes an
+explicit OpenRouter-credit ceiling and the fingerprint of an unused dedicated
+execution key. Provider metadata must show a finite non-resetting cap no larger
+than the declaration and no prior or external BYOK usage. The default v1 policy
+also requires BYOK inclusion in the key's limit. The explicit `--credit-only`
+option writes a v2 declaration with `budget_policy=openrouter_credits_only` and
+`external_provider_cost_covered=false`. It retains the provider's actual BYOK
+inclusion flag without requiring it to be true: the flag controls accounting,
+not whether BYOK is configured. Every observed BYOK charge, nonzero BYOK counter
+or unknown charge still blocks further dispatch and a final seal. This policy
+does not prevent provider-side BYOK routing or cap upstream invoices; acceptance
+must use a workspace without separate provider keys. The existing USD estimate
+policy remains separate; no currency
+conversion or spending allowance is inferred from it.
+
+The trusted operations command `scripts.ops.provider_budget_evidence` can inspect
+a key, declare a run's budget, show saved evidence or seal a terminal outcome.
+It never creates a run, grants approval, invokes inference, changes key settings
+or applies migrations. Inspection reads only the fixed HTTPS
+[current-key endpoint](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key)
+and retains bounded whitelisted counters, flags, capture time and a credential
+fingerprint. Credentials, labels, prompts and raw provider errors are excluded.
+The selected policy is immutable and participates in idempotent declaration
+replay. Existing v1 declarations retain their stricter flag requirement. v2
+declarations and outcomes require matching API/worker/reader code; older readers
+reject the new contract rather than downgrade it. No new schema migration is
+needed for these versioned JSON records in the existing append-only tables.
+
+Within an enrolled effect, each OpenRouter request requires fresh same-key cap
+evidence committed atomically with its scoped request start. Missing, expired,
+uncapped, resetting, exhausted, mismatched or unaccounted usage blocks dispatch.
+Pending, unknown or BYOK charges block a later enrolled request. Current lease
+and exact effect checks remain mandatory; a pre-065 OpenRouter start writer
+cannot bypass the enrolled scope's SQL gate. Enrolled chat reads use saved host
+facts without billable model routing. The dedicated credential is also fenced
+against other governed runs, including runs without their own declaration.
+Current alternative model-provider and
+Gemini embedding paths inside an enrolled effect are blocked; existing local
+or keyword fallback behavior remains available where the caller supports it.
+
+A seal requires a quiescent terminal run, resolved effects and complete bounded
+request/checkpoint membership. Known request charges must reconcile with the
+same provider key's cumulative usage and both must remain within the exact
+declaration. A fixed 1e-9-credit tolerance accommodates provider counter rounding;
+it never permits a charge or counter above the ceiling. Hash-linked immutable
+evidence is revalidated on reads. A seal prevents later enrolled requests but
+does not certify objective completion, live invoice accuracy or Phase 2 exit.
+
+This establishes a recorded budget outcome, not an advance guarantee that no
+request can overshoot. OpenRouter documents budget checks against spent windows
+and separate account-level in-flight estimates with exclusions; a key-limit
+snapshot alone is insufficient to certify that stronger property. See
+[provider limit semantics](https://openrouter.ai/docs/api_reference/limits).
+Other external fees, unsupported paths, a real Clerk-backed objective and the
+operator study remain acceptance evidence to collect. The configured shared key
+was inspected read-only and is uncapped with prior router/BYOK usage, so it was
+not enrolled or modified. A fresh acceptance run and dedicated eligible key in
+an isolated workspace without upstream BYOK credentials are
+still required. SEC-16 and the Phase 3 reservation kernel remain planned.
+
+#### Session provider demo slice (2026-12-01)
+
+Home now supports an OpenRouter OAuth PKCE session connection and user-filtered
+text model picker under AI providers. API RAM owns credentials; neither the
+browser, Next BFF nor durable app records receive them. Clerk user, tenant and
+login session scope the connection. A hard expiry, visibility lease and explicit
+revocation discard access. New plans pin the selected connection/model/ceiling
+in the immutable creation decision and enroll a native credit-only budget.
+Execution checks the binding before claim and each paid call, retains exact
+approval/effect/lease gates, and never falls back to a platform key. Another
+process cannot recover the connection. Existing acceptance runs remain on their
+original enrollment and activation path. This is a single-process demo slice;
+direct OpenAI session connections, durable credential handling, distributed
+execution, external invoice coverage and the remaining live Phase 2 acceptance
+are not delivered by it. See [deployment constraints](deployment.md#openrouter-session-demo-2026-12-01).
+
+#### Provider accounting boundary correction (2026-12-02)
+
+Governed model execution now binds an accounting adapter through explicit
+application ports. The common request scope accepts normalized provider/unit
+identity, reported versus estimated versus unknown cost, token counts and
+adapter capabilities. It owns context isolation and one-attempt observation;
+it neither parses vendor responses nor requires a cumulative-counter API.
+OpenRouter parsing, metadata rechecks and legacy serialization are adapter-owned.
+Budget enrollment no longer imports an OpenRouter HTTP reader into the
+application service. The installed durable codec remains explicitly OpenRouter
+v1/v2: other providers or units cannot be recorded under that contract.
+
+All existing declarations, strict per-request counter requirements, immutable
+records and SQL effect/lease gates retain their semantics. Pending billing has
+a separate safe execution-blocked diagnostic and effect error code. The current
+sequential runtime still records an interrupted action as failed and a partial
+effect as uncertain; this is not a resumable waiting state and authorizes no
+replay. Direct OpenAI demo enrollment, a multi-provider durable ledger migration,
+changed admission policies and checkpointed continuation remain separate work.
+See [boundary verification](debug/2026-12-02-provider-accounting-boundary.md).
 
 ### Phase 3: Durable workflow kernel
 

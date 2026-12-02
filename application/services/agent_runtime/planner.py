@@ -136,6 +136,11 @@ def build_initial_plan(
                 inputs={
                     **base_inputs,
                     "provider": "openrouter",
+                    **(
+                        {"model": objective["provider_connection"]["model"]}
+                        if objective.get("provider_connection")
+                        else {}
+                    ),
                     "mode": "in_app_byok",
                     "auto_run": True,
                     "variant_selection": "top_1",
@@ -241,7 +246,10 @@ def _protocol_discovery_inputs(objective: Dict[str, Any]) -> Dict[str, Any]:
     )
     if not query:
         return {}
-    inputs: Dict[str, Any] = {"query": query, "limit": _safe_limit(objective.get("limit"))}
+    inputs: Dict[str, Any] = {
+        "query": query,
+        "limit": _safe_limit(objective.get("limit")),
+    }
     brand_id = _first_non_empty(objective.get("brand_id"))
     if brand_id:
         inputs["brand_id"] = brand_id

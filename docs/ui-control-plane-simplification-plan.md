@@ -1,7 +1,7 @@
 # UI Control-Plane Simplification Plan
 
 Status: remaining roadmap
-Last verified: 2026-09-05
+Last verified: 2026-11-28 (entry-point reconciliation only)
 Current behavior: `docs/operator-experience.md`
 
 This document retains the completed simplification rationale and records only
@@ -9,13 +9,21 @@ remaining UI direction. It is not the current operator guide or the acceptance
 gate; use `docs/operator-experience.md` and
 `docs/usability-simplification-gate.md` for those roles.
 
+The original navigation diagnosis and routing-only Home recommendation below
+are retained as design rationale. The accepted conversation-first Home in
+`docs/decisions/0004-conversation-workspace-interaction.md` and Phase 2 of
+`docs/platform-modernisation-plan-v2.md` supersede that recommendation. Home now
+mounts the governed conversation workspace; Lab and the structured control plane
+remain reachable. Do not rebuild the earlier routing-only landing page from
+this document.
+
 The goal is not to remove the lab. The goal is to stop presenting the lab as the primary top-level navigation model once the product becomes an agent-first execution fabric.
 
-## Current UX Diagnosis
+## Original UX Diagnosis (Before Conversation-First Home)
 
 The current app has valuable functionality, but the top-level information architecture is overloaded.
 
-### Current top-level routes
+### Original top-level routes
 
 - [web/app/page.tsx](../web/app/page.tsx)
 - [web/app/overview/page.tsx](../web/app/overview/page.tsx)
@@ -27,9 +35,9 @@ The current app has valuable functionality, but the top-level information archit
 - [web/app/agent-runs/page.tsx](../web/app/agent-runs/page.tsx)
 - [web/app/admin/page.tsx](../web/app/admin/page.tsx)
 
-### Current navigation
+### Original navigation
 
-The main sidebar in [web/components/layout/Sidebar.tsx](../web/components/layout/Sidebar.tsx) exposes:
+The earlier sidebar in [web/components/layout/Sidebar.tsx](../web/components/layout/Sidebar.tsx) exposed:
 
 - Alignment
 - Evidence
@@ -216,9 +224,10 @@ The current lab routes should remain available, but move under a secondary "Lab"
 
 These pages are still useful for deep investigation and manual workflows. They just should not dominate the first navigation layer.
 
-## Home Route Recommendation
+## Original Home Route Recommendation (Superseded)
 
-The current home page should stop being the main all-in-one workspace.
+This section preserves the earlier routing-only proposal. Current Home behavior
+is documented in `docs/operator-experience.md`.
 
 ### Current issue
 
@@ -342,7 +351,10 @@ Deliver:
 - reduce root page to decision-oriented entry content
 - remove overlapping summary modules from `/`
 
-Status: in progress. The current root page is now a control-plane entry that loads a lightweight run snapshot, shows attention/active/recent counts, and recommends Inbox, Runs, Interventions, or Insights based on current run state.
+Status: the Lab extraction is implemented. The routing-only entry proposal was
+superseded by the accepted conversation-first workspace. Home prepares a bounded
+objective and exact creation confirmation, then exposes run supervision in the
+same conversation. Phase 2 provider and human acceptance remain separate gates.
 
 Visual status: implemented for the primary agentic loop. `/`, `Runs`, `Inbox`,
 `Interventions`, and `Insights` now use the flatter control-surface/list

@@ -27,7 +27,7 @@ const FUNCTION_COMPLEXITY_LIMITS = new Map([
   ["app/agent-runs/page.tsx#AgentRunsPageContent", 323],
   ["app/alignment/page.tsx#AlignmentPage", 61],
   ["app/evidence/page.tsx#EvidencePage", 99],
-  ["app/experiments/page.tsx#ExperimentsPageContent", 322],
+  ["app/experiments/ExperimentHistoryWorkspace.tsx#ExperimentsPageContent", 322],
   ["app/interventions/page.tsx#InterventionsPageContent", 51],
   ["app/lab-workspace.tsx#HomePageContent", 206],
   ["app/overview/page.tsx#OverviewPage", 56],

@@ -3408,6 +3408,9 @@ input[type="checkbox"]:focus-visible {
 }
 
 .operator-chat__message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   max-width: 92%;
   padding: 10px 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -4437,13 +4440,15 @@ input[type="checkbox"]:focus-visible {
   color: var(--text-muted);
 }
 
-.clerk-action {
+.clerk-action,
+.cl-userButtonPopoverCustomItemButton {
   background: var(--bg-tertiary);
   border-radius: 8px;
   color: var(--text-primary);
 }
 
-.clerk-action:hover {
+.clerk-action:hover,
+.cl-userButtonPopoverCustomItemButton:hover {
   background: var(--bg-hover);
 }
 
@@ -4451,7 +4456,8 @@ input[type="checkbox"]:focus-visible {
   color: inherit;
 }
 
-.clerk-action-icon {
+.clerk-action-icon,
+.cl-userButtonPopoverActionItemButtonIcon {
   color: var(--text-secondary);
 }
 

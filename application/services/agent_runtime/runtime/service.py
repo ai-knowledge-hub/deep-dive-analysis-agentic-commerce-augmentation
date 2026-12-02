@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from application.ports.deps import AppDeps
+from .completion import synchronize_run
 from application.services.agent_runtime.capabilities import CapabilityExecutionError
 from application.services.agent_runtime.approval_authorization import (
     ApprovalAuthorizationError,
@@ -19,6 +20,7 @@ from application.services.agent_runtime.runtime.action_claims import (
     claim_next_approved_action,
 )
 from application.services.agent_runtime.runtime.failures import (
+    capability_error_code,
     record_approval_authorization_failure,
     record_capability_failure,
     record_policy_failure_and_stop,
@@ -35,6 +37,7 @@ from application.services.agent_runtime.runtime.controls import (
     cancel_run_control,
     pause_run_control,
     start_run_control,
+    require_step_access,
 )
 from application.services.agent_runtime.runtime.payloads import hash_payload
 from application.services.agent_runtime.runtime.status import (
@@ -50,12 +53,10 @@ from application.services.agent_runtime.registry import (
     get_capability_spec,
     get_harness_profile,
     next_state_for_capability,
-    run_mode_supported,
 )
 
 
 _TERMINAL_STATUSES = {"canceled", "cancelled", "completed", "failed"}
-_NON_EXECUTABLE_STATUSES = {*_TERMINAL_STATUSES, "paused"}
 
 
 @dataclass(frozen=True)
@@ -88,15 +89,11 @@ class AgentRuntimeService:
     def cancel_run(self, *, run_id: str) -> RuntimeResult:
         return RuntimeResult(run=cancel_run_control(self, run_id))
 
-    def step_once(self, *, run_id: str, user_id: Optional[str]) -> RuntimeResult:
+    def step_once(
+        self, *, run_id: str, user_id: Optional[str], expected_action_id=None
+    ) -> RuntimeResult:
         run = self._require_run(run_id)
-        run_mode = str(run.get("run_mode") or "plan_only").strip().lower()
-        if not run_mode_supported(run_mode):
-            raise AgentRuntimeError(f"Unsupported run_mode: {run_mode}")
-        if run_mode == "plan_only":
-            raise PlanOnlyModeError("Run is plan-only. Switch mode to execute steps.")
-        if self._normalized_status(run) in _NON_EXECUTABLE_STATUSES:
-            raise AgentRuntimeError("Run is not executable in its current status")
+        require_step_access(self._deps, run)
 
         lock_token = str(uuid.uuid4())
         acquired = self._deps.agent_runs.acquire_run_lock(
@@ -114,8 +111,11 @@ class AgentRuntimeService:
                 ttl_seconds=self._lock_ttl_seconds,
             )
             if self._completion_coordinator is not None:
-                synchronized = self._completion_coordinator.synchronize_run(
-                    run_id=run_id, lock_token=lock_token
+                synchronized = synchronize_run(
+                    self._deps,
+                    self._completion_coordinator,
+                    run_id=run_id,
+                    lock_token=lock_token,
                 )
                 if str(synchronized.get("status") or "").lower() in _TERMINAL_STATUSES:
                     return RuntimeResult(run=synchronized)
@@ -123,8 +123,13 @@ class AgentRuntimeService:
             stop = apply_stopping_condition(deps=self._deps, run=run)
             if stop:
                 raise NoApprovedActionError(stop.note)
-            action = claim_next_approved_action(deps=self._deps, run_id=run_id)
+            require_step_access(self._deps, run)
+            action = claim_next_approved_action(
+                deps=self._deps, run_id=run_id, expected_action_id=expected_action_id
+            )
             if not action:
+                if run.get("completion_projection_is_current") is True:
+                    raise NoApprovedActionError("No approved action to execute")
                 status = compute_next_run_status(
                     deps=self._deps, run=run, run_id=run_id
                 )
@@ -188,16 +193,21 @@ class AgentRuntimeService:
                     inputs=inputs,
                     approval_authorized=execution_state.authorization is not None,
                 )
-                outputs = execute_with_exact_authorization(
-                    deps=self._deps,
-                    run=run,
-                    action=action,
-                    spec=spec,
-                    inputs=inputs,
+                with self._deps.agent_runs.maintain_run_lock(
+                    run_id=run_id,
                     lock_token=lock_token,
-                    user_id=user_id,
-                    state=execution_state,
-                )
+                    ttl_seconds=self._lock_ttl_seconds,
+                ) as lease_owned:
+                    outputs = execute_with_exact_authorization(
+                        deps=self._deps,
+                        run=run,
+                        action=action,
+                        spec=spec,
+                        inputs=inputs,
+                        lock_token=lock_token,
+                        user_id=user_id,
+                        state=execution_state,
+                    )
             except ApprovalAuthorizationError as exc:
                 record_approval_authorization_failure(
                     deps=self._deps,
@@ -247,7 +257,7 @@ class AgentRuntimeService:
                     action=action,
                     state=execution_state,
                     error=str(exc),
-                    error_code="capability_value_error",
+                    error_code=capability_error_code(exc),
                 )
                 raise CapabilityExecutionError(str(exc)) from exc
             except Exception as exc:
@@ -265,6 +275,10 @@ class AgentRuntimeService:
                 )
                 raise CapabilityExecutionError(str(exc)) from exc
 
+            if not lease_owned() or not self._deps.agent_runs.heartbeat_run_lock(
+                run_id=run_id, lock_token=lock_token, ttl_seconds=self._lock_ttl_seconds
+            ):
+                raise RunBusyError("Execution lease was lost; reconcile recorded work.")
             if execution_state.authorization is None:
                 executed = self._deps.agent_actions.update_agent_action_status(
                     action_id=str(action.get("id") or ""),
@@ -286,8 +300,11 @@ class AgentRuntimeService:
                     client_id=str(run.get("client_id") or ""),
                 )
             if self._completion_coordinator is not None:
-                updated_run = self._completion_coordinator.synchronize_run(
-                    run_id=run_id, lock_token=lock_token
+                updated_run = synchronize_run(
+                    self._deps,
+                    self._completion_coordinator,
+                    run_id=run_id,
+                    lock_token=lock_token,
                 )
             else:
                 next_state = next_state_for_capability(capability_name)
@@ -304,11 +321,6 @@ class AgentRuntimeService:
                     status=status,
                     error=None,
                 )
-            self._deps.agent_runs.heartbeat_run_lock(
-                run_id=run_id,
-                lock_token=lock_token,
-                ttl_seconds=self._lock_ttl_seconds,
-            )
             return RuntimeResult(
                 run=updated_run or self._require_run(run_id), action=executed
             )
@@ -318,6 +330,8 @@ class AgentRuntimeService:
     def reconcile_run_status(self, *, run_id: str) -> RuntimeResult:
         run = self._require_run(run_id)
         if self._normalized_status(run) in _TERMINAL_STATUSES:
+            return RuntimeResult(run=run)
+        if run.get("completion_projection_is_current") is True:
             return RuntimeResult(run=run)
         actions = self._deps.agent_actions.list_agent_actions(
             agent_run_id=run_id, limit=501

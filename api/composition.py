@@ -54,6 +54,7 @@ import infrastructure.db.validation.validation_results as validation_results_rep
 from infrastructure.db.core.connection import init_db, set_database_path
 from infrastructure.db.search.semantic import DEFAULT_CLIENT_ID, DEFAULT_USER_ID
 from infrastructure.llm.gateway import embed, embedding_available, generate
+from infrastructure.llm import provider_accounting, session_connections
 from infrastructure.llm.intent_classifier import classify_intent
 from infrastructure.llm.prompts import build_optimization_prompt
 from infrastructure.llm.research_agent import run_research
@@ -104,6 +105,9 @@ def default_deps() -> AppDeps:
         agent_runs=agent_db.agent_runs,
         agent_actions=agent_db.agent_actions,
         agent_events=agent_db.agent_events,
+        provider_usage=agent_db.provider_usage,
+        session_providers=session_connections.session_connections,
+        provider_accounting=provider_accounting.OpenRouterAccountingAdapter(),
         approval_ledger=agent_db.approval_ledger,
         agent_registry=agent_db.agent_registry,
         governed_effect_receipts=agent_db.governed_effect_receipts,

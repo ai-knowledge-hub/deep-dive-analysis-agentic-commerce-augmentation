@@ -121,7 +121,12 @@ export async function confirmOperatorConversationCommand(
       }),
     },
   );
-  if (!response.ok) throw new Error(`API error ${response.status}`);
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    const detail = data?.detail;
+    const message = typeof detail === "string" ? detail : detail?.message;
+    throw new Error(typeof message === "string" ? message : `API error ${response.status}`);
+  }
   return response.json();
 }
 

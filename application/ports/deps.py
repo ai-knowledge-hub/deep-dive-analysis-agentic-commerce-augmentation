@@ -8,9 +8,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Protocol, TYPE_CHECKING
 
 from application.ports.workflow_compatibility import WorkflowCompatibilityStore
+
+if TYPE_CHECKING:
+    from application.ports.provider_accounting import (
+        ProviderAccountingAdapter,
+        ProviderSessions,
+        ProviderUsageStore,
+    )
 
 
 class SessionsStore(Protocol):
@@ -424,6 +431,10 @@ class AgentRunsStore(Protocol):
 
     def heartbeat_run_lock(self, **kwargs: Any) -> bool: ...
 
+    def maintain_run_lock(self, **kwargs: Any) -> Any: ...
+
+    def record_run_recovery_error(self, **kwargs: Any) -> None: ...
+
     def release_run_lock(self, **kwargs: Any) -> bool: ...
 
 
@@ -570,3 +581,6 @@ class AppDeps:
 
     # Durable pre-run conversation/creation store (additive compatibility).
     operator_workspace: Any = None
+    provider_usage: ProviderUsageStore | None = None
+    session_providers: ProviderSessions | None = None
+    provider_accounting: ProviderAccountingAdapter | None = None

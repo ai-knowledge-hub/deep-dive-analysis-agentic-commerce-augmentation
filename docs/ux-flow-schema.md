@@ -1,7 +1,7 @@
 # UX Flow Schema
 
 Status: current
-Last updated: 2026-05-14
+Last updated: 2026-11-28
 
 This schema describes how the app functions across its main UX modes. It is intentionally product-level: use it to reason about navigation, operator intent, and where agent-led execution should surface in the UI.
 
@@ -9,7 +9,9 @@ This schema describes how the app functions across its main UX modes. It is inte
 
 The app has two connected layers:
 
-- **Control plane:** default human interface for supervision, explanation, intervention, and learning.
+- **Conversation and control plane:** Home captures objectives and exact human
+  confirmations; structured views expose supervision, explanation,
+  intervention, and learning.
 - **Lab bench:** advanced workspace for exploratory, human-led investigation and manual workflow design.
 
 The control plane should be the default. The lab should remain available when the operator intentionally wants to drive or inspect work in detail.
@@ -18,7 +20,7 @@ The control plane should be the default. The lab should remain available when th
 
 | Mode | Routes | Purpose | Operator Question | System Behavior |
 | --- | --- | --- | --- | --- |
-| Entry | `/` | Choose the right workspace from current operational state. | Where should I look first? | Summarizes posture and routes to Inbox, Runs, Interventions, Insights, or Lab. |
+| Conversation | `/` | Describe and review a supported experiment objective. | What outcome do I want, and what exactly am I authorizing? | Prepares an exact plan, requires confirmation to create a governed run, and restores saved conversations. Actions need separate approval. |
 | Attention | `/inbox` | Triage blocked, failed, approval-needed, or review-needed work. | What needs attention now? | Groups recent execution by urgency/risk and links into specific runs/interventions. |
 | Supervision | `/runs` | Inspect and steer active/recent agent execution. | What is the agent doing and why? | Shows run state, actions, timeline, registry, harness, policy, receipts, and operator chat. |
 | Intervention | `/interventions` | Make explicit human decisions. | What do I need to approve, reject, retry, pause, or escalate? | Presents risky or blocked work as decision objects with preflight and confirmation. |
@@ -30,7 +32,7 @@ The control plane should be the default. The lab should remain available when th
 
 ```mermaid
 flowchart TD
-    Human["Human operator"] --> Entry["Control Plane Entry (/)" ]
+    Human["Human operator"] --> Entry["Conversation workspace (/)" ]
     ExternalAgent["External assistant / agent"] --> ExternalAPI["External Agent Job API"]
     InternalAgent["Internal platform agent"] --> Runtime["Agent Runtime"]
 
@@ -39,6 +41,9 @@ flowchart TD
     Entry --> Interventions["Interventions: decisions and recovery"]
     Entry --> Insights["Insights: review changes"]
     Entry --> Lab["Lab: advanced bench"]
+    Entry --> Proposal["Review exact objective, scope, plan and limits"]
+    Proposal --> Confirm["Explicit creation confirmation"]
+    Confirm --> Runtime
 
     ExternalAPI --> Runtime
     Runtime --> Runs
@@ -87,11 +92,13 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> CheckPosture: Open app
-    CheckPosture --> Triage: Attention exists
-    CheckPosture --> Supervise: Active/recent run exists
-    CheckPosture --> ReviewLearning: No urgent execution, recent changes exist
-    CheckPosture --> ExploreLab: Operator wants manual exploration
+    [*] --> Conversation: Open app
+    Conversation --> ReviewObjective: Describe supported objective
+    ReviewObjective --> Supervise: Confirm governed run creation
+    Conversation --> Supervise: Open existing run
+    Conversation --> Triage: Open attention queue
+    Conversation --> ReviewLearning: Review recent changes
+    Conversation --> ExploreLab: Open advanced Lab
 
     Triage --> Supervise: Open affected run
     Triage --> Intervene: Approval/recovery needed
@@ -109,17 +116,19 @@ stateDiagram-v2
 
 ### Entry Mode
 
-The root page is not a full dashboard. It should answer:
+The root page is the conversation workspace. It should answer:
 
-- Is execution healthy?
-- Is anything blocked or risky?
-- Should the operator start in Inbox, Runs, Interventions, Insights, or Lab?
+- Is this objective supported, and which exact experiment does it concern?
+- What plan, scope, and limits will confirmation authorize?
+- What is the latest recorded progress, and what needs separate review?
 
 Expected behavior:
 
-- Recommend one primary next surface.
-- Keep Lab available but secondary.
-- Avoid duplicating every dashboard metric.
+- Prepare a reviewable objective and require explicit creation confirmation.
+- Restore the owner's saved conversation and show dated run progress.
+- Keep action approval separate from creation and completion separate from
+  execution status.
+- Link to structured supervision and keep Lab available as an advanced surface.
 
 ### Attention Mode
 

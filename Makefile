@@ -1,28 +1,41 @@
-ifneq ($(wildcard ./venv/bin/python),)
-PYTHON := ./venv/bin/python
-PIP := ./venv/bin/pip
-RUFF := ./venv/bin/ruff
-else ifneq ($(wildcard ./.venv/bin/python),)
-PYTHON := ./.venv/bin/python
-PIP := ./.venv/bin/pip
-RUFF := ./.venv/bin/ruff
-else
-UV_AVAILABLE := $(shell command -v uv >/dev/null 2>&1 && echo yes || echo no)
-ifeq ($(UV_AVAILABLE),yes)
 UV_CACHE_DIR ?= $(CURDIR)/.uv-cache
-UV_RUN := UV_CACHE_DIR=$(UV_CACHE_DIR) uv run
-UV_PIP := UV_CACHE_DIR=$(UV_CACHE_DIR) uv pip
-PYTHON := $(UV_RUN) python
-PIP := $(UV_PIP) install
+UV_AVAILABLE := $(shell command -v uv >/dev/null 2>&1 && echo yes || echo no)
+
+ifneq ($(wildcard ./.venv/bin/python),)
+PYTHON := ./.venv/bin/python
+RUFF := ./.venv/bin/ruff
+else ifneq ($(wildcard ./venv/bin/python),)
+PYTHON := ./venv/bin/python
+RUFF := ./venv/bin/ruff
 else
 PYTHON := python3
-PIP := pip install
 endif
+
+ifeq ($(UV_AVAILABLE),yes)
+PIP := UV_CACHE_DIR=$(UV_CACHE_DIR) uv pip
+PIP_INSTALL := $(PIP) install --python $(PYTHON)
+else
+PIP := $(PYTHON) -m pip
+PIP_INSTALL := $(PIP) install
 endif
 
 .PHONY: install
 install:
-	$(PIP) install -r requirements.txt
+	$(PIP_INSTALL) --require-hashes -r requirements.txt
+
+# requirements.txt is the pip-compatible export of the complete dev environment.
+REQUIREMENTS_EXPORT = UV_CACHE_DIR=$(UV_CACHE_DIR) uv export --locked --extra dev --no-emit-project --format requirements.txt --no-header
+
+.PHONY: requirements-export
+requirements-export:
+	@$(REQUIREMENTS_EXPORT) --output-file requirements.txt > /dev/null
+
+.PHONY: requirements-check
+requirements-check:
+	@requirements_tmp="$$(mktemp)"; \
+	trap 'rm -f "$$requirements_tmp"' EXIT; \
+	$(REQUIREMENTS_EXPORT) --output-file "$$requirements_tmp" > /dev/null && \
+	diff -u requirements.txt "$$requirements_tmp"
 
 .PHONY: test
 test:
@@ -30,7 +43,7 @@ test:
 
 .PHONY: run-backend
 run-backend:
-	uvicorn api.main:app --reload --port 8000
+	$(PYTHON) -m uvicorn api.main:app --reload --port 8000
 
 .PHONY: run-frontend
 run-frontend:
@@ -71,57 +84,33 @@ lint:
 	elif command -v ruff >/dev/null 2>&1; then \
 		ruff check . --force-exclude; \
 	else \
-		echo "ruff is not installed. Run: uv sync --extra dev (or pip install -r requirements.txt)"; \
+		echo "ruff is not installed. Create a virtual environment, then run: make install"; \
 		exit 1; \
 	fi
 
 .PHONY: arch-check
 arch-check:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.checks.arch_check; \
-	else \
-		$(PYTHON) -m scripts.checks.arch_check; \
-	fi
+	$(PYTHON) -m scripts.checks.arch_check
 
 .PHONY: bloat-check
 bloat-check:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.checks.bloat_check; \
-	else \
-		$(PYTHON) -m scripts.checks.bloat_check; \
-	fi
+	$(PYTHON) -m scripts.checks.bloat_check
 
 .PHONY: script-entrypoint-check
 script-entrypoint-check:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.checks.script_entrypoints_check; \
-	else \
-		$(PYTHON) -m scripts.checks.script_entrypoints_check; \
-	fi
+	$(PYTHON) -m scripts.checks.script_entrypoints_check
 
 .PHONY: safety-traceability-check
 safety-traceability-check:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.checks.safety_traceability_check; \
-	else \
-		$(PYTHON) -m scripts.checks.safety_traceability_check; \
-	fi
+	$(PYTHON) -m scripts.checks.safety_traceability_check
 
 .PHONY: security-traceability-check
 security-traceability-check:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.checks.security_traceability_check; \
-	else \
-		$(PYTHON) -m scripts.checks.security_traceability_check; \
-	fi
+	$(PYTHON) -m scripts.checks.security_traceability_check
 
 .PHONY: docs-check
 docs-check:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.checks.documentation_check; \
-	else \
-		$(PYTHON) -m scripts.checks.documentation_check; \
-	fi
+	$(PYTHON) -m scripts.checks.documentation_check
 
 .PHONY: format
 format:
@@ -130,17 +119,17 @@ format:
 	elif command -v ruff >/dev/null 2>&1; then \
 		ruff format . --force-exclude; \
 	else \
-		echo "ruff is not installed. Run: uv sync --extra dev (or pip install -r requirements.txt)"; \
+		echo "ruff is not installed. Create a virtual environment, then run: make install"; \
 		exit 1; \
 	fi
 
 .PHONY: run-local
 run-local:
-	LLM_PROVIDER=openrouter DATABASE_PATH=./tmp/local.db EMBEDDING_PREFER_LOCAL=true uvicorn api.main:app --reload --port 8000
+	LLM_PROVIDER=openrouter DATABASE_PATH=./tmp/local.db EMBEDDING_PREFER_LOCAL=true $(PYTHON) -m uvicorn api.main:app --reload --port 8000
 
 .PHONY: run-dev
 run-dev:
-	LLM_PROVIDER=gemini uvicorn api.main:app --reload --port 8000
+	LLM_PROVIDER=gemini $(PYTHON) -m uvicorn api.main:app --reload --port 8000
 
 .PHONY: db-init
 db-init:
@@ -178,48 +167,24 @@ db-path:
 
 .PHONY: seed-demo
 seed-demo:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.seed.seed_demo_competitors; \
-	else \
-		$(PYTHON) -m scripts.seed.seed_demo_competitors; \
-	fi
+	$(PYTHON) -m scripts.seed.seed_demo_competitors
 
 .PHONY: seed-canonical
 seed-canonical:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.seed.seed_canonical_intent_specs; \
-	else \
-		$(PYTHON) -m scripts.seed.seed_canonical_intent_specs; \
-	fi
+	$(PYTHON) -m scripts.seed.seed_canonical_intent_specs
 
 .PHONY: seed-demo-acme
 seed-demo-acme:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.seed.seed_demo_acme; \
-	else \
-		$(PYTHON) -m scripts.seed.seed_demo_acme; \
-	fi
+	$(PYTHON) -m scripts.seed.seed_demo_acme
 
 .PHONY: loop-maintenance
 loop-maintenance:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.ops.run_learning_loop_maintenance; \
-	else \
-		$(PYTHON) -m scripts.ops.run_learning_loop_maintenance; \
-	fi
+	$(PYTHON) -m scripts.ops.run_learning_loop_maintenance
 
 .PHONY: agent-runtime-tick
 agent-runtime-tick:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.ops.run_agent_runtime_worker; \
-	else \
-		$(PYTHON) -m scripts.ops.run_agent_runtime_worker; \
-	fi
+	$(PYTHON) -m scripts.ops.run_agent_runtime_worker
 
 .PHONY: agent-runtime-scheduler
 agent-runtime-scheduler:
-	@if [ -x ./.venv/bin/python ]; then \
-		./.venv/bin/python -m scripts.ops.run_agent_runtime_scheduler; \
-	else \
-		$(PYTHON) -m scripts.ops.run_agent_runtime_scheduler; \
-	fi
+	$(PYTHON) -m scripts.ops.run_agent_runtime_scheduler

@@ -83,3 +83,5 @@
 .workspace-run-prompts summary { font-size: 11px; cursor: pointer; color: var(--workspace-muted); }
 .workspace-plan details summary { color: var(--workspace-muted); font-size: 10px; cursor: pointer; }
 .commerce-workspace .operator-chat__proposal { scroll-margin-top: 100px; }
+
+.workspace-chat .operator-chat__message { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

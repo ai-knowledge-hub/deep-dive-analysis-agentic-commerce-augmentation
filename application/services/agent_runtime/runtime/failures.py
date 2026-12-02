@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict
+from domain.workflow.provider_errors import ProviderExecutionBlocked
 
 from application.ports.deps import AppDeps
 from application.services.agent_runtime.approval_authorization import (
@@ -15,6 +16,16 @@ from application.services.agent_runtime.runtime.audit import record_action_event
 from application.services.agent_runtime.runtime.payloads import hash_payload
 from application.services.agent_runtime.runtime.status import apply_stopping_condition
 from application.services.agent_runtime.runtime.stopping import StopDecision
+
+
+def capability_error_code(error):
+    # Interrupted partial effects stay uncertain and terminal in the current
+    # runtime. Billing admission is distinguishable from research failure.
+    return (
+        "provider_accounting_pending"
+        if isinstance(error, ProviderExecutionBlocked)
+        else "capability_value_error"
+    )
 
 
 def record_policy_failure_and_stop(
@@ -151,6 +162,7 @@ def _record_failed_action_and_run(
 
 
 __all__ = [
+    "capability_error_code",
     "record_approval_authorization_failure",
     "record_capability_failure",
     "record_policy_failure_and_stop",

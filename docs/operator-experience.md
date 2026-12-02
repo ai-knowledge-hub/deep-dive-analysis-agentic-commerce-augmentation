@@ -1,11 +1,26 @@
 # Operator Experience Guide
 
 Status: current
-Last updated: 2026-10-11
+Last updated: 2026-12-01
 
 This is the current user-facing product guide for the agentic commerce control plane. It replaces the older human-led lab guide as the default way to understand the web app.
 
 For a compact diagram of UX modes and transitions, use `docs/ux-flow-schema.md`.
+
+Open your avatar's account menu, then **AI providers**, to
+connect OpenRouter for this demo session. Authorize a separate capped key in
+OpenRouter, then search and select an available text model. The selection applies
+to future Home plans and appears in the creation decision. Existing runs keep
+their reviewed configuration. The app stores this key only in API memory, never
+in browser storage or project files. Closing/reloading the page, disconnecting,
+or a session expiry removes access; server restart cannot recover it.
+
+New session runs enroll their reviewed credit ceiling before execution. Review
+and approve an action, then use **Run next approved step**. Connection is not
+approval. A missing connection blocks further paid calls; the app does not use
+a platform key as fallback. Run history and receipts survive disconnection.
+This first provider slice supports OpenRouter; direct OpenAI connections remain
+future work. See [demo deployment limits](deployment.md#openrouter-session-demo-2026-12-01).
 
 ## Product Posture
 
@@ -143,6 +158,30 @@ Primary questions:
 - What has already happened?
 - What is the next recommended action?
 - Is the run safe to continue?
+
+Ask **What did this run cost?** or **Show provider costs and token usage** to
+read the host's provider observations. The answer reports recorded OpenRouter
+account charges in credits and known included token counts, with request/effect
+provenance in its snapshot. Missing usage and historical work are unknown, not
+zero. Coverage excludes uninstrumented calls, other providers, conversation
+calls and external/BYOK fees; a bounded view also identifies remaining records.
+These observations neither authorize another action nor prove a hard spending
+cap. The separate **Recorded estimates** budget card may omit provider charges
+and can include estimates from action results.
+
+An acceptance run can also show an immutable **predeclared OpenRouter ceiling**
+and whether its budget evidence is declared or sealed. Enrollment requires a
+fresh run and dedicated eligible key before the first action approval; see the
+[operations procedure](deployment.md#approval-and-governed-effect-migrations).
+Enrolled chat reads use host facts without an extra model-routing charge.
+Missing or corrupted budget evidence does not enable that billable fallback.
+
+Sealed evidence means recorded request charges reconcile with provider key
+usage within the declared credit ceiling. A failed or canceled run can have
+valid budget evidence while its objective remains unfinished. A seal prevents
+additional enrolled requests; it neither approves work nor proves a hard
+spending guarantee, complete external billing or Phase 2 completion. Unknown or
+external BYOK charges remain blockers, not zero-cost success.
 
 For protocol discovery actions, selected action detail shows provenance counts
 so operators can distinguish live UCP Catalog Search, live ACP product-feed

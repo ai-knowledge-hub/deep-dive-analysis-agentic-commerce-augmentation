@@ -17,9 +17,11 @@ from application.services.loop.policy_service import PolicyService
 from application.services.loop.state_service import StateService
 from shared.llm.prompts import build_validation_prompt, VALIDATION_OUTPUT_SCHEMA
 from shared.config.env import get_settings
+from shared.llm.accounting import require_budget_provider
 from shared.llm.clients.openai import OpenAIConfig, OpenAILLMClient
 from shared.llm.clients.anthropic import AnthropicConfig, AnthropicLLMClient
 from shared.llm.clients.openrouter import OpenRouterConfig, OpenRouterLLMClient
+from shared.llm.session_scope import session_credentials
 from shared.llm.clients.gemini import GeminiConfig, GeminiLLMClient
 
 
@@ -713,6 +715,18 @@ def _safe_str(value: Any) -> Optional[str]:
 def _run_validation_prompt(
     *, prompt: str, provider: str, model: Optional[str] = None
 ) -> str:
+    require_budget_provider(provider)
+    session = session_credentials()
+    if session is not None:
+        if provider != "openrouter" or (
+            model is not None and model != session["model"]
+        ):
+            raise ValueError(
+                "Validation must use the run's reviewed provider and model"
+            )
+        return OpenRouterLLMClient(
+            OpenRouterConfig(api_key=session["api_key"], model=session["model"])
+        ).generate(prompt)
     settings = get_settings()
     if provider == "openai":
         api_key = settings.openai_validation_api_key or settings.openai_api_key

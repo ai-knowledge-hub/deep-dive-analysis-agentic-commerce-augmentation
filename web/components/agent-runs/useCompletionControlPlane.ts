@@ -1,4 +1,5 @@
 "use client";
+import { completionBlockerItems } from "../../lib/completionBlockers";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -71,7 +72,7 @@ function buildCompletionOverview(
       continue;
     }
     summary.incompleteRuns += 1;
-    if (decision.blockers.length) summary.blockerCategories.declaredBlockers += 1;
+    if (completionBlockerItems(decision.blockers).length) summary.blockerCategories.declaredBlockers += 1;
     if (decision.missing_requirements.length) {
       summary.blockerCategories.missingRequirements += 1;
     }

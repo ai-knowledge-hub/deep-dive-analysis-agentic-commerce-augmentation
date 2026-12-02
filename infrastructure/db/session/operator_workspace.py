@@ -40,6 +40,19 @@ def register_workspace(
         raise
 
 
+def find_workspace_for_run(*, tenant_id: str, principal_id: str, run_id: str) -> dict | None:
+    """Return only this human's workspace, preferring its creation conversation."""
+    row = get_connection().execute(
+        "SELECT w.* FROM operator_workspaces w "
+        "WHERE w.tenant_id=? AND w.principal_id=? AND w.run_id=? "
+        "ORDER BY CASE WHEN EXISTS(SELECT 1 FROM operator_run_creation_receipts r "
+        "WHERE r.session_id=w.session_id AND r.run_id=w.run_id) THEN 0 ELSE 1 END, "
+        "w.created_at,w.session_id LIMIT 1",
+        (tenant_id, principal_id, run_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def _verified(row, *, digest_field: str) -> dict:
     payload = json.loads(row["payload_json"])
     identity_fields = (

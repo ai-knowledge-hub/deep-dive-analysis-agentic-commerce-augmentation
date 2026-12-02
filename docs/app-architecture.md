@@ -59,11 +59,19 @@ Infrastructure
 
 ## 2) Frontend Structure (Current)
 
-- `web/app/page.tsx`: chat workflow entry.
+- `web/app/page.tsx`: governed conversation workspace, composed from
+  `web/components/workspace/OperatorWorkspace.tsx` and
+  `web/components/workspace/useOperatorWorkspace.ts`.
+- `web/app/lab/page.tsx`: advanced discovery workflow, using
+  `web/app/lab-workspace.tsx`.
+- `web/app/runs/page.tsx`: public supervision route re-exporting the existing
+  agent-runs workspace.
 - `web/app/alignment/page.tsx`: intent-product alignment.
 - `web/app/evidence/page.tsx`: evidence diagnostics.
 - `web/app/simulation/page.tsx`: run/optimize/retest workflow.
-- `web/app/experiments/page.tsx`: batteries, variants, runs, metrics.
+- `web/app/experiments/page.tsx`: selects the run-scoped result view or the
+  advanced experiment-history workspace. The in-progress result presentation
+  work is recorded in `docs/debug/2026-10-24-phase2-live-pilot.md`.
 - `web/app/validation/page.tsx`: centralized synthetic + observed validation.
 - `web/app/agent-runs/page.tsx`: agent operator workspace (queue approvals + execution controls + explainability).
 - `web/app/admin/page.tsx`: onboarding workspace + model gateway + operations.
@@ -80,6 +88,10 @@ Admin onboarding is section-based (collapsible panels):
 ## 3) Backend Modules (Current)
 
 ### Route layer
+- `api/routes/operator_workspace.py`: private conversation sessions and exact
+  governed run-creation proposals/confirmations.
+- `api/routes/operator_conversation.py`: run-grounded explanation and explicit
+  conversational command proposals/confirmations.
 - `api/routes/experiments.py`
 - `api/routes/batteries.py`
 - `api/routes/simulation.py`
@@ -114,6 +126,7 @@ Admin onboarding is section-based (collapsible panels):
   - `catalog/`
   - `session/`
   - `search/`
+  - `workflow/` (compatibility, approval, evidence, result, and completion ledgers)
 - Flat adapter modules under `infrastructure/db/*.py` (except package initializer
   files named **__init__.py**) were removed.
 
@@ -331,7 +344,8 @@ The agentic module is implemented as an orchestration layer over the same experi
   releases its linked run if a crash occurred before publication.
 
 ### UX integration points
-- Sidebar includes **Agent runs** as a first-class module.
+- Home is the conversation workspace; the sidebar exposes **Runs**, Inbox,
+  Interventions, and Insights, with Lab retained as an advanced surface.
 - Experiments includes an **Agent operator mode** panel:
   - latest run status for selected experiment
   - direct CTAs to open/start in Agent runs.

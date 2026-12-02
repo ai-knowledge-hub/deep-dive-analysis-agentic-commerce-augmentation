@@ -10,20 +10,7 @@ from typing import Any, Mapping
 from application.ports.deps import AppDeps
 from application.services.agent_runtime.registry import CapabilitySpec
 from domain.workflow.approval import ApprovalBinding
-
-
-HOST_RECEIPT_CAPABILITIES = frozenset(
-    {
-        "freeze_retrieval_protocol",
-        "run_control_baseline",
-        "seed_hypotheses",
-        "generate_variants",
-        "run_variant",
-        "review_validation_readiness",
-        "update_posterior_and_decisions",
-        "recommend_next_action",
-    }
-)
+from domain.workflow.host_receipts import HOST_RECEIPT_CAPABILITIES
 
 
 def host_receipt_id(

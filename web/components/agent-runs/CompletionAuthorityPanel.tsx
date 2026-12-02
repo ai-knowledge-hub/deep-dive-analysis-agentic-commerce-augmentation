@@ -1,4 +1,5 @@
 "use client";
+import { completionBlockerItems } from "../../lib/completionBlockers";
 
 import React from "react";
 
@@ -103,7 +104,7 @@ export function CompletionAuthorityPanel({
   const decision = completion?.authoritative_decision ?? null;
   const missing = decision?.partial_failures;
   const blockers = [
-    ...(decision?.blockers ?? []).map(blockerLabel),
+    ...completionBlockerItems(decision?.blockers).map(blockerLabel),
     ...(decision?.missing_requirements ?? []).map(readable),
     ...(decision?.receipt_blockers ?? []).map((item) => `Unverified receipt: ${item}`),
   ];

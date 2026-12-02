@@ -13,6 +13,7 @@ from domain.workflow.approval_serialization import (
 )
 from infrastructure.db.core.json import from_json
 import infrastructure.db.workflow.outcome_reads as outcome_reads
+from infrastructure.db.workflow.host_receipt_validation import validate_host_receipt
 
 
 def validate_authoritative_semantic_bundles_locked(
@@ -20,7 +21,7 @@ def validate_authoritative_semantic_bundles_locked(
 ) -> None:
     """Fail closed unless every projected ledger reconstructs independently."""
 
-    _validate_approval_bundles_locked(
+    validate_approval_bundles_locked(
         conn, tenant_id=tenant_id, workflow_id=workflow_id
     )
     _validate_effect_bundles_locked(conn, tenant_id=tenant_id, workflow_id=workflow_id)
@@ -107,7 +108,7 @@ def validate_authoritative_semantic_bundles_locked(
             )
 
 
-def _validate_approval_bundles_locked(
+def validate_approval_bundles_locked(
     conn: sqlite3.Connection, *, tenant_id: str, workflow_id: str
 ) -> None:
     action_anchors = conn.execute(
@@ -327,6 +328,9 @@ def _validate_effect_receipt_locked(
     receipt_id = effect["receipt_id"]
     if type(receipt_id) is not str:
         raise ValueError("successful effect has no durable receipt")
+    if receipt_id.startswith("host-completion:"):
+        validate_host_receipt(conn, effect=effect, snapshot=snapshot)
+        return
     if receipt_id.startswith("validation-job:"):
         job_id = receipt_id.removeprefix("validation-job:")
         job = conn.execute(

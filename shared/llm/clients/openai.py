@@ -9,6 +9,7 @@ import requests
 
 from shared.config.env import get_settings
 from shared.llm.clients.base import LLMClient
+from shared.llm.accounting import require_budget_provider
 
 OPENAI_API_BASE = "https://api.openai.com/v1/chat/completions"
 
@@ -46,6 +47,7 @@ class OpenAILLMClient(LLMClient):
         }
 
     def _request(self, messages: list[dict[str, str]]) -> str:
+        require_budget_provider("openai")
         payload = {
             "model": self.config.model,
             "messages": messages,

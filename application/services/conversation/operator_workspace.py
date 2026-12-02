@@ -25,6 +25,7 @@ from application.services.agent_runtime.harness_posture import (
     validate_harness_runtime_posture,
 )
 from domain.workflow.operator_commands import canonical_digest
+from application.services.provider_connections import validate_reviewed_connection
 
 CAPABILITIES = (
     "freeze_retrieval_protocol",
@@ -91,7 +92,14 @@ def open_workspace(
 
 
 def creation_preflight(
-    deps: AppDeps, *, tenant_id: str, message: str, experiment_id: str, registry: Any
+    deps: AppDeps,
+    *,
+    tenant_id: str,
+    message: str,
+    experiment_id: str,
+    registry: Any,
+    provider_binding: dict | None = None,
+    principal_id: str | None = None,
 ) -> dict:
     if not GOAL.search(message) or UNSUPPORTED.search(message):
         raise ValueError(
@@ -131,6 +139,14 @@ def creation_preflight(
     if not harness:
         raise ValueError("The conversation execution posture is unavailable")
     objective = {"type": "experiment_optimisation", "goal": message}
+    if provider_binding is not None:
+        validate_reviewed_connection(
+            deps,
+            tenant_id=tenant_id,
+            principal_id=principal_id,
+            binding=provider_binding,
+        )
+        objective["provider_connection"] = provider_binding
     validate_plan_capabilities(CAPABILITIES, objective=objective)
     validate_harness_runtime_posture(
         harness_profile=harness,
@@ -197,6 +213,7 @@ def prepare_creation(
     message: str,
     experiment_id: str | None,
     registry: Any,
+    provider_binding: dict | None = None,
 ) -> dict:
     if workspace["run_id"]:
         raise ValueError("Use the bound run conversation to supervise this objective")
@@ -239,6 +256,8 @@ def prepare_creation(
         message=message,
         experiment_id=experiment_id,
         registry=registry,
+        provider_binding=provider_binding,
+        principal_id=workspace["principal_id"],
     )
     now = datetime.now(timezone.utc)
     proposal = {
@@ -260,7 +279,8 @@ def prepare_creation(
 
 
 def confirm_creation(
-    deps: AppDeps, *, proposal: dict, authorize: Any, registry: Any, coordinator: Any
+    deps: AppDeps, *, proposal: dict, authorize: Any, registry: Any, coordinator: Any,
+    require_provider: bool = False,
 ) -> dict:
     def current():
         require_workspace(
@@ -270,12 +290,16 @@ def confirm_creation(
             session_id=proposal["session_id"],
         )
         params = proposal["preflight"]["parameters"]
+        if require_provider and not params["objective"].get("provider_connection"):
+            raise ValueError("A session connection is required for new demo runs; refresh the objective")
         return creation_preflight(
             deps,
             tenant_id=proposal["tenant_id"],
             message=params["objective"]["goal"],
             experiment_id=params["experiment_id"],
             registry=registry,
+            provider_binding=params["objective"].get("provider_connection"),
+            principal_id=proposal["principal_id"],
         )
 
     def create():

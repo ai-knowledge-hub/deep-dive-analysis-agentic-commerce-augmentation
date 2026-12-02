@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearRegistryWriteToken, setRegistryWriteToken } from "./core";
-import { sendOperatorConversationMessageStream } from "./flow";
+import { sendOperatorConversationMessageStream, confirmOperatorConversationCommand } from "./flow";
 
 const originalFetch = global.fetch;
 
@@ -46,5 +46,14 @@ describe("operator conversation API handoff", () => {
       message: "Explain this run",
       client_id: "client-1",
     });
+  });
+
+  it.each([
+    [{ detail: { code: "snapshot_changed", message: "Run evidence changed. Request a fresh proposal." } }, "Run evidence changed. Request a fresh proposal."],
+    [{ detail: "The action review expired." }, "The action review expired."],
+    [{ detail: {} }, "API error 409"],
+  ])("explains rejected confirmations without treating them as receipts", async (body, message) => {
+    global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 409 }));
+    await expect(confirmOperatorConversationCommand("run", "proposal", "digest", "approve", "action")).rejects.toThrow(message);
   });
 });

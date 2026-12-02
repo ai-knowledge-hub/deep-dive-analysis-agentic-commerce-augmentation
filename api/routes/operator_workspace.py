@@ -23,6 +23,10 @@ from application.services.conversation.operator_workspace import (
     confirm_creation,
     prepare_creation,
 )
+from api.utils.provider_session_auth import provider_owner
+from application.services.provider_connections import ensure_provider_enrolled
+import json
+from shared.config.env import get_settings
 
 
 def _deps():
@@ -41,6 +45,7 @@ class WorkspaceMessage(BaseModel):
     client_id: str | None = None
     session_id: str | None = None
     experiment_id: str | None = None
+    provider_connection_id: str | None = Field(default=None, max_length=256)
     message: str = Field(min_length=1, max_length=2000)
 
 
@@ -54,6 +59,7 @@ class OpenRunConversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     client_id: str | None = None
     run_id: str
+    reuse_existing: bool = False
 
 
 def authorize(principal, *, write=False):
@@ -144,12 +150,37 @@ def message(
         service = OperatorConversationService(
             deps=deps, completion_reader=coordinator.get_completion_read_model
         )
+        binding = None
+        if (
+            get_settings().session_providers_required
+            and not payload.provider_connection_id
+        ):
+            raise ValueError(
+                "Connect OpenRouter and choose a model under AI providers before reviewing a new demo objective"
+            )
+        if payload.provider_connection_id:
+            owner = provider_owner(
+                request,
+                operation="bind",
+                body=json.dumps(
+                    {"connection_id": payload.provider_connection_id},
+                    separators=(",", ":"),
+                ).encode(),
+            )
+            if owner[:2] != (principal.client_id, principal.principal_id):
+                raise HTTPException(
+                    403, "Provider identity does not match the workspace"
+                )
+            binding = deps.session_providers.binding(
+                owner=owner, identity=payload.provider_connection_id
+            )
         result = service.prepare_objective(
             prepare=prepare_creation,
             workspace=workspace,
             message=payload.message,
             experiment_id=payload.experiment_id,
             registry=lambda: current_registry(principal.client_id),
+            provider_binding=binding,
         )
         deps.turns.add_turn(
             session_id=workspace["session_id"], speaker="user", content=payload.message
@@ -238,7 +269,8 @@ def history(
             "turns": chronological_turns,
             "turns_has_more": len(turns) > 500,
             "turns_before_id": chronological_turns[0]["id"]
-            if len(turns) > 500 else None,
+            if len(turns) > 500
+            else None,
         }
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -286,7 +318,12 @@ def confirm(
             authorize=lambda: authorize(principal, write=True),
             registry=lambda: current_registry(principal.client_id),
             coordinator=coordinator,
+            require_provider=get_settings().session_providers_required,
         )
+        run = deps.agent_runs.get_agent_run(
+            run_id=receipt["run_id"], client_id=principal.client_id
+        )
+        ensure_provider_enrolled(deps, run)
         return {
             "receipt": receipt,
             "session_id": session_id,
@@ -329,6 +366,20 @@ def open_run(
         and not principal_has_scope(principal=principal, scope="agent_runs:supervise")
     ):
         raise HTTPException(404, "Run unavailable")
+    if payload.reuse_existing:
+        existing = deps.operator_workspace.find_workspace_for_run(
+            tenant_id=principal.client_id,
+            principal_id=principal.principal_id,
+            run_id=run["id"],
+        )
+        if existing:
+            workspace = require_workspace(
+                deps,
+                tenant_id=principal.client_id,
+                principal_id=principal.principal_id,
+                session_id=existing["session_id"],
+            )
+            return {"session_id": workspace["session_id"], "run_id": run["id"]}
     deps.users.ensure_user(principal.principal_id.removeprefix("human:"))
     session = deps.sessions.create_session(
         user_id=principal.principal_id.removeprefix("human:"),

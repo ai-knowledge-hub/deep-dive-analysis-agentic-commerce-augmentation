@@ -7,8 +7,8 @@ from application.services.agent_runtime.agent_first import (
     capability_to_tool_id,
     tool_effect_class,
 )
+from domain.workflow.capability_inputs import canonicalize_inputs
 from application.services.agent_runtime.registry.input_contracts import (
-    canonicalize_inputs,
     default_input_properties,
     object_schema,
 )

@@ -39,7 +39,7 @@ Relationship: complements `docs/debug/incidents-fixed.md`.
 
 ---
 
-## 3) Missing dependency for full backend test collection in some environments
+## 3) Incomplete backend installations and optional model availability
 
 - Status: environment-dependent.
 - Why it matters:
@@ -47,12 +47,16 @@ Relationship: complements `docs/debug/incidents-fixed.md`.
 - Trigger indicators:
   - `ModuleNotFoundError` during `pytest` collection.
 - Current mitigation:
-  - Focused tests and route-level checks when optional deps unavailable.
+  - The supported development environment is locked by `pyproject.toml` and
+    `uv.lock`; `requirements.txt` is its hashed pip export. CI installs the full
+    development environment and checks manifest agreement.
+  - CI disables model downloads with `HF_HUB_OFFLINE=1` and
+    `TRANSFORMERS_OFFLINE=1`, exercising the supported local/keyword fallback.
 - Validation checks:
-  1. CI test job with full optional deps installed.
-  2. Local quick test profile without optional deps should still run core tests via markers or optional import guards.
-- Planned follow-up:
-  - Gate optional provider imports behind lazy loading or feature flags in tests.
+  1. Run `make requirements-check` and install the complete development environment
+     before collecting the backend suite.
+  2. Distinguish offline fallback verification from real embedding/provider
+     acceptance. A focused run is not a substitute for full collection.
 
 ---
 
@@ -81,22 +85,25 @@ Relationship: complements `docs/debug/incidents-fixed.md`.
 - Trigger indicators:
   - Repeated `API error 404` in panels that previously worked.
 - Current mitigation:
-  - Manual fixes when discovered.
+  - Backend route tests and frontend helper-path tests in
+    `web/lib/api/flow.test.ts` and `web/lib/api/core.test.ts`.
 - Validation checks:
   1. Route smoke test for critical surfaces:
      - admin llm config
      - experiments list/create/run
      - validation create/run/log
      - overview summary/timeseries
-2. Add lightweight contract tests for helper path map.
+  2. Retain helper-path assertions when routes change; browser smoke tests
+     establish route rendering separately from API behavior.
 
 ---
 
-## 7) RBAC enforcement still admin-heavy
+## 7) Role coverage differs between operator and administrative surfaces
 
 - Status: partially mitigated.
 - Why it matters:
-  - Multi-tenant isolation is in place, but most privileged operations still rely on admin checks rather than tenant role checks.
+  - Administrative routes and tenant operator routes intentionally have different
+    authority. New routes must choose and enforce the appropriate boundary.
 - Trigger indicators:
   - Need to expose client-scoped operator actions to non-admin users.
 - Current mitigation:
@@ -104,11 +111,13 @@ Relationship: complements `docs/debug/incidents-fixed.md`.
     - `has_client_role(...)`
     - `require_client_role(...)`
   - Current admin operations remain admin-only.
+  - Conversation/workspace routes already enforce current tenant roles through
+    `require_client_role`; the first non-admin operator surface is implemented.
 - Validation checks:
-  1. Add route-level tests for client-role gated endpoints once first non-admin operation is introduced.
+  1. Retain role, revoked-membership and tenant-substitution cases in
+     `tests/test_operator_conversation_api.py` and
+     `tests/modules/test_operator_workspace_review.py`.
   2. Ensure role comparisons are normalized/lowercase.
-- Planned follow-up:
-  - Introduce first client-role-protected endpoint and cover with API tests.
 
 ---
 

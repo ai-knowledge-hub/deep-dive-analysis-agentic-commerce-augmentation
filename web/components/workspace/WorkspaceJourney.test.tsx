@@ -38,6 +38,13 @@ beforeEach(() => {
   commands.mockResolvedValue({ run_id: "run", records: [], page: { has_more: false, next_cursor: null }, total_count: 0 } as never);
 });
 describe("live workspace combined behavior", () => {
+  it("shows a durable recovery failure alongside lifecycle status", async () => {
+    const message = "Saved work needs result reconciliation. Recorded effects must not be repeated.";
+    request.mockImplementation(async (_client, payload) => payload.operation === "list" ? { conversations: [], has_more: false } : { ...latest, run: { ...latest.run!, status: "running", error: message } });
+    render(<Journey />);
+    expect(await screen.findByText("Run status: running")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
   it("keeps history, provenance and drafts across older loading, refresh, inspector and navigation", async () => {
     const user = userEvent.setup(); render(<Journey />);
     const composer = await screen.findByLabelText("Ask about the selected run");

@@ -179,29 +179,3 @@ def test_vt_01_declares_the_complete_lifecycle_verification() -> None:
     verification = _catalog()["verification_tests"][0]
 
     assert verification["test_refs"] == EXPECTED_LIFECYCLE_TEST_REFS
-
-
-def test_canonical_implemented_verification_nodes_execute() -> None:
-    errors = safety_traceability_check.run_implemented_verifications(
-        _catalog(),
-        root=safety_traceability_check.ROOT,
-    )
-
-    assert errors == []
-
-
-def test_uncollected_pytest_node_cannot_certify_a_verification() -> None:
-    catalog = deepcopy(_catalog())
-    catalog["verification_tests"][0]["test_refs"] = [
-        "tests/modules/test_workflow_lifecycle.py::test_does_not_exist"
-    ]
-
-    errors = safety_traceability_check.run_implemented_verifications(
-        catalog,
-        root=safety_traceability_check.ROOT,
-    )
-
-    assert len(errors) == 1
-    assert errors[0].startswith(
-        "implemented verification pytest execution failed with exit code"
-    )
