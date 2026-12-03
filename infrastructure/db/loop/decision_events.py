@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.tenancy import ensure_client
+from infrastructure.db.core.transactions import JoinedTransaction
 
 
 def create_decision_event(
@@ -20,32 +21,37 @@ def create_decision_event(
     event_id = str(uuid.uuid4())
     ensure_client(client_id)
     conn = get_connection()
-    conn.execute(
-        """
-        INSERT INTO decision_events (
-            id,
-            client_id,
-            brand_id,
-            product_id,
-            policy_action,
-            uncertainty,
-            expected_gain,
-            selected_reason
+    transaction = JoinedTransaction(conn, "decision_event")
+    try:
+        conn.execute(
+            """
+            INSERT INTO decision_events (
+                id,
+                client_id,
+                brand_id,
+                product_id,
+                policy_action,
+                uncertainty,
+                expected_gain,
+                selected_reason
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event_id,
+                client_id,
+                brand_id,
+                product_id,
+                policy_action,
+                uncertainty,
+                expected_gain,
+                selected_reason,
+            ),
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            event_id,
-            client_id,
-            brand_id,
-            product_id,
-            policy_action,
-            uncertainty,
-            expected_gain,
-            selected_reason,
-        ),
-    )
-    conn.commit()
+        transaction.commit()
+    except Exception:
+        transaction.rollback()
+        raise
     return get_decision_event(event_id=event_id) or {}
 
 
@@ -80,7 +86,7 @@ def list_decision_events(
         f"""
         SELECT * FROM decision_events
         {where}
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, rowid DESC
         LIMIT ?
         """,
         (*params, limit),
@@ -123,4 +129,3 @@ __all__ = [
     "list_decision_events",
     "get_latest_decision_event",
 ]
-

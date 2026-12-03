@@ -1,5 +1,54 @@
 # Learning Loop Backend Architecture
 
+## Implemented observation contract (2026-12-03)
+
+`BeliefUpdateService` records `heuristic-belief.v2` observations. The sections
+below describe the broader reference design; they do not certify calibration,
+independent evidence, memory promotion controls or real-world improvement.
+
+- Identity is `(client_id, brand_id, product_id, hypothesis_key, observation_id)`.
+  Missing brand/product means that exact scope, rather than a wildcard prior.
+  Ownership is checked under the SQLite write lock. The same identity and
+  canonical evidence/explicit prior/likelihood return the original revision;
+  changed inputs conflict. Later calibration changes do not reprocess a retry.
+- Callers should retain a source observation ID across retries. Without an ID,
+  a canonical evidence hash conservatively deduplicates identical packets.
+  A genuinely separate trial needs a fresh ID; this is a caller assertion,
+  not proof that trials are statistically independent. The public update route
+  reserves internal source namespaces and returns 409 for conflicts, 422 for
+  invalid evidence.
+- Experiment batches derive identity from persisted experiment-run IDs.
+  Posterior refresh copies that identity and reuses its revision. Another
+  batch receives a distinct identity even with the same protocol and scores.
+  Historical metrics lack this identity: their first refresh uses the source
+  metric ID and starts a v2 chain; subsequent refreshes retain that ID.
+- Validation uses the job ID as one logical observation. Identical completion
+  reuses the result; changed completion requires a new job. Result, job status,
+  belief, decision and world-state projection commit atomically. Concurrent
+  local completions serialize. Completed in-app retries do not call the model
+  again. This is local database idempotency, not exactly-once provider execution:
+  concurrent in-flight model calls and callback-token recovery still depend on
+  the existing execution/approval controls.
+- Prior selection and insertion share one write transaction. New chains start
+  at 0.5 and inherit only v2 revisions in the exact scope; an explicit prior
+  overrides this. `prior_revision_id` records inherited lineage. A neutral
+  score of 0.5 supplies likelihood 0.5, leaving the prior unchanged. Reliability
+  weights attenuate directional evidence around 0.5. Repeated distinct trials
+  can still accumulate correlated evidence; the formula is a heuristic.
+- `posterior` and `confidence` remain compatible numeric fields. Read metadata
+  identifies `heuristic_belief_score`, `heuristic_support_score`, algorithm
+  version and `is_calibrated: false`; these are not calibrated probabilities
+  of improvement. UI labels and newly distilled memory retain this distinction.
+  Historical rows stay unchanged and read as `legacy_heuristic_score` with
+  `legacy.heuristic.v1`. Their inflated scores are not repaired retroactively
+  or inherited by v2. Existing derived memory is not rewritten.
+
+Executable contracts live in `tests/modules/test_belief_observations.py`,
+`tests/modules/test_belief_observation_migration.py`, the experiment refresh
+regression in `tests/modules/test_retrieval_evidence.py`, and route/UI tests.
+Migration and rollback requirements are in [deployment.md](deployment.md).
+
+
 ## Goal
 Make the app’s core promise explicit in backend design: a self-learning loop that improves product discoverability by updating beliefs from evidence and reusing high-quality memory in future runs.
 

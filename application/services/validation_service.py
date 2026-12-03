@@ -23,6 +23,7 @@ from shared.llm.clients.anthropic import AnthropicConfig, AnthropicLLMClient
 from shared.llm.clients.openrouter import OpenRouterConfig, OpenRouterLLMClient
 from shared.llm.session_scope import session_credentials
 from shared.llm.clients.gemini import GeminiConfig, GeminiLLMClient
+from domain.evidence.beliefs import BeliefObservationConflict
 
 
 class ValidationService:
@@ -243,7 +244,8 @@ class ValidationService:
             provider_run_id=provider_run_id or expected_provider_run_id or None,
             callback_verified=callback_verified,
         )
-        result = self._deps.validation_results.create_result(
+        result = self._complete_result(
+            job=job,
             job_id=job_id,
             provider=provider or job.get("provider"),
             model=model or job.get("model"),
@@ -256,17 +258,15 @@ class ValidationService:
             cost_usd=None,
             source=source,
             callback_verified=callback_verified,
+            completion_status={
+                "provider_run_id": provider_run_id or job.get("provider_run_id"),
+                "callback_verified": callback_verified,
+            },
         )
-        updated = self._deps.validation_jobs.update_job_status(
-            job_id=job_id,
-            status="completed",
-            model=model or job.get("model"),
-            provider_run_id=provider_run_id or job.get("provider_run_id"),
-            callback_verified=callback_verified,
-        )
-        updated_job = updated or job
-        self._record_learning_loop(job=updated_job, result=result, source=source)
-        return {"job": updated_job, "result": result}
+        return {
+            "job": self._deps.validation_jobs.get_job(job_id=job_id),
+            "result": result,
+        }
 
     def run_job(self, *, job_id: str) -> Dict[str, Any]:
         return self.run_job_scoped(job_id=job_id, client_id=None)
@@ -280,6 +280,11 @@ class ValidationService:
         mode = _normalize_validation_mode(job.get("mode"))
         if mode != "in_app_byok":
             raise HTTPException(status_code=400, detail="Job is external-only")
+        if job.get("status") == "completed":
+            existing = self._deps.validation_results.get_latest_for_job(job_id=job_id)
+            if existing:
+                self._record_learning_loop(job=job, result=existing, source="synthetic")
+                return {"job": job, "result": existing}
         self._deps.validation_jobs.update_job_status(
             job_id=job_id, client_id=client_id, status="running"
         )
@@ -310,7 +315,8 @@ class ValidationService:
             entity_type=job.get("entity_type"),
             input_payload=job.get("input_payload") or {},
         )
-        result = self._deps.validation_results.create_result(
+        result = self._complete_result(
+            job=job,
             job_id=job_id,
             provider=job.get("provider"),
             model=requested_model,
@@ -324,10 +330,6 @@ class ValidationService:
             source="synthetic",
             callback_verified=False,
         )
-        self._deps.validation_jobs.update_job_status(
-            job_id=job_id, client_id=client_id, status="completed"
-        )
-        self._record_learning_loop(job=job, result=result, source="synthetic")
         return {"job": job, "result": result}
 
     def submit_external_result(
@@ -351,7 +353,8 @@ class ValidationService:
             entity_type=job.get("entity_type"),
             input_payload=job.get("input_payload") or {},
         )
-        result = self._deps.validation_results.create_result(
+        result = self._complete_result(
+            job=job,
             job_id=job_id,
             provider=provider or job.get("provider"),
             model=model or job.get("model"),
@@ -365,13 +368,6 @@ class ValidationService:
             source="external_synthetic",
             callback_verified=False,
         )
-        self._deps.validation_jobs.update_job_status(
-            job_id=job_id,
-            client_id=client_id,
-            status="completed",
-            model=model or job.get("model"),
-        )
-        self._record_learning_loop(job=job, result=result, source="external_synthetic")
         return {"job": job, "result": result}
 
     def get_job(
@@ -429,6 +425,26 @@ class ValidationService:
             status_code=501, detail=f"Unsupported provider mode: {mode}"
         )
 
+    def _complete_result(self, *, job, completion_status=None, **values):
+        def project(result):
+            updated = self._deps.validation_jobs.update_job_status(
+                job_id=job["id"],
+                client_id=job["client_id"],
+                status="completed",
+                model=result.get("model"),
+                **(completion_status or {}),
+            )
+            self._record_learning_loop(
+                job=updated or job, result=result, source=values["source"]
+            )
+
+        try:
+            return self._deps.validation_results.complete_result_once(
+                on_result=project, **values
+            )
+        except BeliefObservationConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
     def _record_learning_loop(
         self,
         *,
@@ -447,47 +463,64 @@ class ValidationService:
             "source": source,
             "provider": result.get("provider") or job.get("provider"),
             "model": result.get("model") or job.get("model"),
-            "score": structured.get("score", result.get("score", 0.5)),
-            "confidence": structured.get("confidence", 0.5),
+            "score": _safe_float(structured.get("score", result.get("score", 0.5))),
+            "confidence": _safe_float(structured.get("confidence", 0.5)),
             "winner_id": structured.get("winner_id", result.get("winner_id")),
             "evidence_strength": structured.get(
                 "evidence_strength", result.get("evidence_strength")
             ),
             "validation_job_id": job.get("id"),
-            "validation_result_id": result.get("id"),
+            "validation_payload_hash": hashlib.sha256(
+                json.dumps(
+                    structured, sort_keys=True, separators=(",", ":"), allow_nan=False
+                ).encode()
+            ).hexdigest(),
             "entity_type": job.get("entity_type"),
             "entity_id": job.get("entity_id"),
             "support_size": 1,
         }
-        revision = self._belief_updates.update(
-            client_id=client_id,
-            brand_id=brand_id,
-            product_id=product_id,
-            hypothesis_key=hypothesis_key,
-            evidence=evidence,
-        )
-        uncertainty = 1.0 - float(revision.get("confidence", 0.0))
-        self._policy.record_decision(
-            client_id=client_id,
-            brand_id=brand_id,
-            product_id=product_id,
-            policy_action="update_belief_only",
-            uncertainty=uncertainty,
-            expected_gain=float(revision.get("posterior", 0.0)),
-            selected_reason="validation_completed",
-        )
-        self._state.snapshot(
-            client_id=client_id,
-            brand_id=brand_id,
-            product_id=product_id,
-            state={
-                "hypothesis_key": hypothesis_key,
-                "posterior": revision.get("posterior"),
-                "confidence": revision.get("confidence"),
-                "source": source,
-                "winner_id": evidence.get("winner_id"),
-            },
-        )
+
+        def project(revision):
+            uncertainty = 1.0 - float(revision.get("confidence", 0.0))
+            self._policy.record_decision(
+                client_id=client_id,
+                brand_id=brand_id,
+                product_id=product_id,
+                policy_action="update_belief_only",
+                uncertainty=uncertainty,
+                expected_gain=float(revision.get("posterior", 0.0)),
+                selected_reason="validation_completed",
+            )
+            self._state.snapshot(
+                client_id=client_id,
+                brand_id=brand_id,
+                product_id=product_id,
+                state={
+                    "hypothesis_key": hypothesis_key,
+                    "posterior": revision.get("posterior"),
+                    "confidence": revision.get("confidence"),
+                    "belief_revision_id": revision["id"],
+                    "belief_algorithm_version": revision["algorithm_version"],
+                    "confidence_kind": revision["confidence_kind"],
+                    "posterior_kind": revision["posterior_kind"],
+                    "is_calibrated": revision["is_calibrated"],
+                    "source": source,
+                    "winner_id": evidence.get("winner_id"),
+                },
+            )
+
+        try:
+            self._belief_updates.update(
+                client_id=client_id,
+                brand_id=brand_id,
+                product_id=product_id,
+                hypothesis_key=hypothesis_key,
+                evidence=evidence,
+                observation_id=f"validation-job:{job['id']}",
+                on_record=project,
+            )
+        except BeliefObservationConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 def _normalize_provider(provider: Optional[str]) -> str:

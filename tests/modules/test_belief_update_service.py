@@ -58,7 +58,20 @@ def test_calibration_profile_influences_belief_confidence(tmp_path):
         metric_weights={"score_weight": 0.6, "confidence_weight": 0.6},
         drift_score=0.9,
     )
+    replay = service.update(
+        client_id="client-a",
+        hypothesis_key="calibration:test",
+        evidence={
+            "source": "synthetic",
+            "provider": "openrouter",
+            "score": 0.8,
+            "confidence": 0.8,
+            "support_size": 3,
+        },
+    )
+    assert replay == baseline
     calibrated = service.update(
+        observation_id="independent-observation-after-calibration",
         client_id="client-a",
         hypothesis_key="calibration:test",
         evidence={

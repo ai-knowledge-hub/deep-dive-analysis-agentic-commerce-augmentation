@@ -226,6 +226,8 @@ def get_loop_metrics(
             "belief_updates": len(updates_in_range),
             "decision_events": len(decision_in_range),
             "avg_confidence": round(avg_confidence, 4),
+            "confidence_kind": "uncalibrated_heuristic_score",
+            "is_calibrated": False,
         },
         "drift_trend": {
             "profiles_count": len(profiles),

@@ -95,7 +95,10 @@ export function ExperimentVariantRunItem({
             Runs: {renderMetricValue(metricValues.total_runs)}
           </span>
           <span className="panel__muted">
-            Confidence: {renderMetricValue(metricValues.posterior)}
+            {metricValues.belief_algorithm_version ? "Belief score (heuristic)" : "Legacy belief score"}: {renderMetricValue(metricValues.posterior)}
+          </span>
+          <span className="panel__muted">
+            Not a calibrated probability of improvement.
           </span>
           <span className="panel__muted">
             Decision: {renderMetricValue(metricValues.decision_action)}

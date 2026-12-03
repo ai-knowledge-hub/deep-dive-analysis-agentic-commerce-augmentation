@@ -19,7 +19,7 @@ interface Belief {
   hypothesis: Record<string, any>;
   evidence: Record<string, any>;
   recommendation: string;
-  confidence: number;
+  confidence?: number | null;
   metadata: Record<string, any>;
   created_at: string;
 }
@@ -50,6 +50,10 @@ export function BrandBeliefs({
     "list" | "timeline" | "trends"
   >("list");
   const activeViewMode = viewMode ?? internalViewMode;
+  const scoredBeliefs = beliefs.filter(
+    (belief): belief is Belief & { confidence: number } =>
+      typeof belief.confidence === "number" && Number.isFinite(belief.confidence),
+  );
 
   const handleViewModeChange = (mode: "list" | "timeline" | "trends") => {
     if (onViewModeChange) {
@@ -171,21 +175,21 @@ export function BrandBeliefs({
             <span className="stat__value">{beliefs.length}</span>
           </div>
           <div className="stat">
-            <span className="stat__label">Avg Confidence</span>
+            <span className="stat__label">Mean heuristic score</span>
             <span className="stat__value">
-              {(
-                beliefs.reduce((sum, b) => sum + b.confidence, 0) / beliefs.length
-              ).toFixed(1)}
-              %
+              {scoredBeliefs.length ? (
+                scoredBeliefs.reduce((sum, b) => sum + b.confidence, 0) / scoredBeliefs.length
+              ).toFixed(2) : "Unknown"}
             </span>
           </div>
           <div className="stat">
-            <span className="stat__label">High Confidence</span>
+            <span className="stat__label">High heuristic support</span>
             <span className="stat__value">
-              {beliefs.filter((b) => b.confidence >= 0.7).length}
+              {scoredBeliefs.filter((b) => b.confidence >= 0.7).length}
             </span>
           </div>
         </div>
+        {scoredBeliefs.length < beliefs.length && <p className="panel__muted">Beliefs with unknown confidence are excluded from score summaries.</p>}
 
         {/* Trend Chart View */}
         {activeViewMode === "trends" && <BeliefTrendChart beliefs={beliefs} />}
@@ -200,7 +204,9 @@ export function BrandBeliefs({
                     className="timeline-dot"
                     style={{
                       backgroundColor:
-                        belief.confidence >= 0.7
+                        typeof belief.confidence !== "number" || !Number.isFinite(belief.confidence)
+                          ? "#94a3b8"
+                          : belief.confidence >= 0.7
                           ? "#1cc886"
                           : belief.confidence >= 0.5
                             ? "#fbbf24"

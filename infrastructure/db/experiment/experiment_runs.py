@@ -54,7 +54,7 @@ def list_runs(
             """
             SELECT * FROM experiment_runs
             WHERE experiment_id = ? AND variant_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, rowid DESC
             LIMIT ?
             """,
             (experiment_id, variant_id, limit),
@@ -64,7 +64,7 @@ def list_runs(
             """
             SELECT * FROM experiment_runs
             WHERE experiment_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, rowid DESC
             LIMIT ?
             """,
             (experiment_id, limit),
@@ -129,7 +129,7 @@ def list_metrics(
             """
             SELECT * FROM experiment_metrics
             WHERE experiment_id = ? AND variant_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, rowid DESC
             LIMIT ?
             """,
             (experiment_id, variant_id, limit),
@@ -139,7 +139,7 @@ def list_metrics(
             """
             SELECT * FROM experiment_metrics
             WHERE experiment_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, rowid DESC
             LIMIT ?
             """,
             (experiment_id, limit),
