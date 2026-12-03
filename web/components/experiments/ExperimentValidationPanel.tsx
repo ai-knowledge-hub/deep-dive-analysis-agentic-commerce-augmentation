@@ -2,8 +2,11 @@
 
 import React from "react";
 import type { ValidationSummary } from "../../lib/types";
+import { DiagnosticPanel } from "../diagnostics/DiagnosticPanel";
 
 type Props = {
+  clientId?: string;
+  experimentId?: string;
   hasValidationSignals: boolean;
   validationSummary: ValidationSummary | null;
   onOpenValidation: () => void;
@@ -11,12 +14,16 @@ type Props = {
 };
 
 export function ExperimentValidationPanel({
+  clientId,
+  experimentId,
   hasValidationSignals,
   validationSummary,
   onOpenValidation,
   onBackToVariants,
 }: Props) {
   return (
+    <>
+    {clientId && experimentId && <DiagnosticPanel clientId={clientId} experimentId={experimentId} />}
     <section className="panel__card panel__card--primary panel__card--full-row">
       <div className="panel__header">
         <h3>Step 7 · Validate synthetic and observed results</h3>
@@ -59,5 +66,6 @@ export function ExperimentValidationPanel({
         </button>
       </div>
     </section>
+    </>
   );
 }

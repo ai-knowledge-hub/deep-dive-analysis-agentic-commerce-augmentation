@@ -63,7 +63,8 @@ export function RunExperimentResults({ runId, experimentId, clientId, userId }: 
       })}
       <section className="panel" aria-label="Run validation"><h2>Validation for this run</h2><p>{validation?.status === "executed" && accepted.has(validation.id) ? `Validation job linked: ${validation.validation_job_id ?? "inspect the action record"}. Review its evidence before relying on it.` : "Pending — this run has no accepted synthetic-validation result."}</p><p>Earlier experiment validation records do not verify this run.</p></section>
     </>}
-    <p><a href={`/experiments?experiment_id=${encodeURIComponent(experimentId)}`}>View experiment history</a></p>
+    <p><a href={`/experiments?experiment_id=${encodeURIComponent(experimentId)}`}>View experiment history</a> · <a href={`/experiments?experiment_id=${encodeURIComponent(experimentId)}#product-diagnostic`}>Open buyer scenario diagnostic</a></p>
+    <p>Diagnostic records cover the experiment and do not verify this run’s completion.</p>
   </main>;
 }
 

@@ -1,0 +1,53 @@
+.diagnostic-panel {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.diagnostic-panel .panel__form {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.diagnostic-panel .field__input {
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 1rem;
+  min-block-size: 3rem;
+}
+
+.diagnostic-panel fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  padding: 1rem;
+  border: 1px solid var(--border-color, #767676);
+}
+
+.diagnostic-panel legend,
+.diagnostic-panel dt {
+  font-weight: 600;
+}
+
+.diagnostic-panel dd {
+  margin-inline-start: 0;
+  margin-block-end: 1rem;
+}
+
+.diagnostic-panel section {
+  margin-block: 1.5rem;
+}
+
+.diagnostic-panel summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+}
+
+.diagnostic-panel button {
+  min-block-size: 3rem;
+}
+
+.diagnostic-panel :is(input, select, textarea, button, summary):focus-visible {
+  outline: 2px solid var(--text-primary, currentColor);
+  outline-offset: 3px;
+}

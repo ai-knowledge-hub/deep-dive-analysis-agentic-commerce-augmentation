@@ -181,9 +181,12 @@ def delete_experiment(
     deps = _deps()
     service = ExperimentService(repo=deps.experiments)
     scoped_client_id = require_client_id(client_id, user_id)
-    deleted = service.delete_experiment(
-        experiment_id=experiment_id, client_id=scoped_client_id
-    )
+    try:
+        deleted = service.delete_experiment(
+            experiment_id=experiment_id, client_id=scoped_client_id
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     if not deleted:
         raise HTTPException(status_code=404, detail="Experiment not found")
     return {"deleted": True, "experiment_id": experiment_id}

@@ -1954,6 +1954,8 @@ function ExperimentsPageContent() {
           />
 
           <ExperimentValidationPanel
+            clientId={clientId ?? undefined}
+            experimentId={selectedExperimentId ?? undefined}
             hasValidationSignals={hasValidationSignals}
             validationSummary={validationSummary}
             onOpenValidation={() => router.push(validationHref)}
