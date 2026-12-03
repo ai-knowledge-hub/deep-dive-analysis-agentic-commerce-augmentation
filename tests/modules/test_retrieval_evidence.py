@@ -224,3 +224,85 @@ def test_valid_frozen_evidence_replays_without_new_research(workspace_api):
         == first
     )
     assert calls == [1]
+
+
+def test_experiment_refresh_reuses_observation_but_new_batch_is_distinct(
+    workspace_api, monkeypatch
+):
+    _, deps = workspace_api
+    exp = experiment(deps)
+    control = deps.experiments.list_variants(experiment_id=exp["id"])[0]
+    candidate = deps.experiments.add_variant(
+        experiment_id=exp["id"],
+        client_id=TENANT,
+        label="Candidate",
+        variant_type="copy",
+        payload={"role": "candidate", "copy": "Clear description"},
+    )
+    runner = ExperimentRunner(
+        deps=replace(deps, run_research=lambda **_: {"insights": [PRODUCT]})
+    )
+    runner.freeze_retrieval_protocol(experiment_id=exp["id"], client_id=TENANT)
+    deps.experiment_runs.create_metric(
+        experiment_id=exp["id"],
+        variant_id=control["id"],
+        metrics={
+            "execution_mode": "retrieval_backed",
+            "snapshot_version": 1,
+            "win_rate": 0.5,
+        },
+    )
+    # Replace external simulation/judge calls, retain persisted run identities,
+    # aggregation, metric selection, belief writes and decision refresh.
+    monkeypatch.setattr(
+        runner,
+        "_run_query_with_mode",
+        lambda **_: (
+            {
+                "run_id": None,
+                "result": {
+                    "winner_id": "product-1",
+                    "scores": [
+                        {"product_id": "product-1", "score": 0.8},
+                        {"product_id": "other", "score": 0.6},
+                    ],
+                },
+            },
+            "retrieval_backed",
+            {},
+        ),
+    )
+    monkeypatch.setattr(
+        "application.services.experiment.runner._run_pairwise_judges",
+        lambda **_: ([], None),
+    )
+    args = {
+        "experiment_id": exp["id"],
+        "variant_id": candidate["id"],
+        "client_id": TENANT,
+    }
+    first = runner.run_experiment(**args, execution_mode="retrieval_backed").metrics
+    for _ in range(2):
+        runner.update_posterior_and_decisions(**args)
+        refreshed = deps.experiment_runs.list_metrics(
+            experiment_id=exp["id"], variant_id=candidate["id"], limit=1
+        )[0]["metrics"]
+        assert refreshed["belief_observation_id"] == first["belief_observation_id"]
+        assert refreshed["belief_revision_id"] == first["belief_revision_id"]
+        assert refreshed["posterior"] == first["posterior"]
+    assert (
+        get_connection().execute("SELECT count(*) FROM belief_revisions").fetchone()[0]
+        == 1
+    )
+    second = runner.run_experiment(**args, execution_mode="retrieval_backed").metrics
+    assert second["belief_observation_id"] != first["belief_observation_id"]
+    assert second["belief_revision_id"] != first["belief_revision_id"]
+    assert (
+        get_connection().execute("SELECT count(*) FROM belief_revisions").fetchone()[0]
+        == 2
+    )
+    runner.update_posterior_and_decisions(**args)
+    latest = deps.experiment_runs.list_metrics(
+        experiment_id=exp["id"], variant_id=candidate["id"], limit=1
+    )[0]["metrics"]
+    assert latest["belief_revision_id"] == second["belief_revision_id"]

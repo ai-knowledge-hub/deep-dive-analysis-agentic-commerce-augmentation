@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.json import from_json, to_json
 from infrastructure.db.core.tenancy import ensure_client
+from infrastructure.db.core.transactions import JoinedTransaction
 
 
 def create_world_state_snapshot(
@@ -20,30 +21,35 @@ def create_world_state_snapshot(
     snapshot_id = str(uuid.uuid4())
     ensure_client(client_id)
     conn = get_connection()
-    conn.execute(
-        """
-        INSERT INTO world_states (
-            id,
-            client_id,
-            brand_id,
-            product_id,
-            vertical,
-            state_json,
-            version
+    transaction = JoinedTransaction(conn, "world_state")
+    try:
+        conn.execute(
+            """
+            INSERT INTO world_states (
+                id,
+                client_id,
+                brand_id,
+                product_id,
+                vertical,
+                state_json,
+                version
+            )
+            VALUES (?, ?, ?, ?, ?, json(?), ?)
+            """,
+            (
+                snapshot_id,
+                client_id,
+                brand_id,
+                product_id,
+                vertical,
+                to_json(state) or to_json({}),
+                version,
+            ),
         )
-        VALUES (?, ?, ?, ?, ?, json(?), ?)
-        """,
-        (
-            snapshot_id,
-            client_id,
-            brand_id,
-            product_id,
-            vertical,
-            to_json(state) or to_json({}),
-            version,
-        ),
-    )
-    conn.commit()
+        transaction.commit()
+    except Exception:
+        transaction.rollback()
+        raise
     return get_world_state(snapshot_id=snapshot_id) or {}
 
 
@@ -78,7 +84,7 @@ def list_world_states(
         f"""
         SELECT * FROM world_states
         {where}
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, rowid DESC
         LIMIT ?
         """,
         (*params, limit),
@@ -120,4 +126,3 @@ __all__ = [
     "list_world_states",
     "get_latest_world_state",
 ]
-

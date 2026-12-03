@@ -14,7 +14,7 @@ interface BeliefTrendChartProps {
     hypothesis: Record<string, any>;
     evidence: Record<string, any>;
     recommendation: string;
-    confidence: number;
+    confidence?: number | null;
     metadata: Record<string, any>;
     created_at: string;
   }>;
@@ -31,13 +31,17 @@ interface DataPoint {
 export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
   const chartData = useMemo(() => {
     // Convert beliefs to data points
-    const points: DataPoint[] = beliefs.map((belief) => ({
-      date: new Date(belief.created_at).toLocaleDateString(),
-      timestamp: new Date(belief.created_at).getTime(),
-      confidence: belief.confidence,
-      type: belief.metadata?.variant_type || "unknown",
-      recommendation: belief.recommendation,
-    }));
+    const points: DataPoint[] = beliefs.flatMap((belief) =>
+      typeof belief.confidence === "number" && Number.isFinite(belief.confidence)
+        ? [{
+            date: new Date(belief.created_at).toLocaleDateString(),
+            timestamp: new Date(belief.created_at).getTime(),
+            confidence: belief.confidence,
+            type: belief.metadata?.variant_type || "unknown",
+            recommendation: belief.recommendation,
+          }]
+        : [],
+    );
 
     // Sort by timestamp
     return points.sort((a, b) => a.timestamp - b.timestamp);
@@ -56,8 +60,8 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
     const sumXY = chartData.reduce((sum, d, i) => sum + i * d.confidence, 0);
     const sumX2 = chartData.reduce((sum, _, i) => sum + i * i, 0);
 
-    const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
-    const trend = slope > 0.01 ? "improving" : slope < -0.01 ? "declining" : "stable";
+    const slope = n > 1 ? (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX) : 0;
+    const trend = n < 2 ? "insufficient" : slope > 0.01 ? "improving" : slope < -0.01 ? "declining" : "stable";
 
     // Group by intervention type
     const typeGroups: Record<string, number[]> = {};
@@ -85,48 +89,48 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
   if (chartData.length === 0) {
     return (
       <div className="trend-chart-empty">
-        <p>No belief data available to visualize trends.</p>
+        <p>{beliefs.length ? "No confidence scores available to visualize trends." : "No belief data available to visualize trends."}</p>
       </div>
     );
   }
 
-  const maxConfidence = Math.max(...chartData.map((d) => d.confidence));
-  const minConfidence = Math.min(...chartData.map((d) => d.confidence));
-
   return (
     <div className="belief-trend-chart">
+      <p className="panel__muted">Heuristic scores are not calibrated probabilities or evidence of real-world improvement.</p>
+      {chartData.length < beliefs.length && <p className="panel__muted">Beliefs with unknown confidence are excluded from this chart.</p>}
       {/* Summary Stats */}
       <div className="trend-stats">
         <div className="stat-card">
-          <span className="stat-label">Average Confidence</span>
+          <span className="stat-label">Mean heuristic score</span>
           <span className="stat-value">
-            {stats ? (stats.avgConfidence * 100).toFixed(1) : 0}%
+            {stats ? stats.avgConfidence.toFixed(2) : "0.00"}
           </span>
         </div>
         <div className="stat-card">
           <span className="stat-label">Trend</span>
           <span className={`stat-value trend-${stats?.trend}`}>
-            {stats?.trend === "improving" && "↗ Improving"}
-            {stats?.trend === "declining" && "↘ Declining"}
+            {stats?.trend === "improving" && "↗ Higher score"}
+            {stats?.trend === "declining" && "↘ Lower score"}
             {stats?.trend === "stable" && "→ Stable"}
+            {stats?.trend === "insufficient" && "Insufficient data"}
           </span>
         </div>
         <div className="stat-card">
-          <span className="stat-label">Total Beliefs</span>
+          <span className="stat-label">Scored beliefs</span>
           <span className="stat-value">{chartData.length}</span>
         </div>
       </div>
 
-      {/* Confidence Over Time Chart */}
+      {/* Heuristic Score Over Time Chart */}
       <div className="chart-section">
-        <h6>Confidence Over Time</h6>
+        <h6>Heuristic Score Over Time</h6>
         <div className="chart-container">
           <div className="chart-y-axis">
-            <span>100%</span>
-            <span>75%</span>
-            <span>50%</span>
-            <span>25%</span>
-            <span>0%</span>
+            <span>1.00</span>
+            <span>0.75</span>
+            <span>0.50</span>
+            <span>0.25</span>
+            <span>0.00</span>
           </div>
           <div className="chart-area">
             {/* Grid lines */}
@@ -144,7 +148,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
               <polyline
                 points={chartData
                   .map((d, i) => {
-                    const x = (i / (chartData.length - 1)) * 100;
+                    const x = chartData.length > 1 ? (i / (chartData.length - 1)) * 100 : 50;
                     const y = 100 - d.confidence * 100;
                     return `${x},${y}`;
                   })
@@ -173,7 +177,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
             {/* Points overlay */}
             <div className="chart-points">
               {chartData.map((point, i) => {
-                const x = (i / (chartData.length - 1)) * 100;
+                const x = chartData.length > 1 ? (i / (chartData.length - 1)) * 100 : 50;
                 const y = 100 - point.confidence * 100;
 
                 return (
@@ -184,7 +188,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
                       left: `${x}%`,
                       top: `${y}%`,
                     }}
-                    title={`${point.date}: ${(point.confidence * 100).toFixed(1)}% - ${point.recommendation}`}
+                    title={`${point.date}: ${point.confidence.toFixed(2)} - ${point.recommendation}`}
                   >
                     <div className="point-dot" />
                   </div>
@@ -204,7 +208,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
       {/* Intervention Type Performance */}
       {stats && stats.typeAvgs.length > 0 && (
         <div className="type-performance">
-          <h6>Performance by Intervention Type</h6>
+          <h6>Mean Heuristic Score by Intervention Type</h6>
           <div className="type-bars">
             {stats.typeAvgs.map((typeData) => (
               <div key={typeData.type} className="type-bar-row">
@@ -226,7 +230,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
                     }}
                   />
                   <span className="type-bar-value">
-                    {(typeData.avgConfidence * 100).toFixed(1)}%
+                    {typeData.avgConfidence.toFixed(2)}
                   </span>
                 </div>
               </div>

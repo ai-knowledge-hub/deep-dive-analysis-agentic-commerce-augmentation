@@ -107,4 +107,6 @@ def test_loop_maintenance_refreshes_calibration_and_distills_memory(tmp_path):
     artifacts = service.distill_recent_beliefs(client_id="client-a")
     assert artifacts
     assert artifacts[0]["artifact_type"] == "audience_pattern"
+    assert artifacts[0]["payload"]["is_calibrated"] is False
+    assert artifacts[0]["payload"]["confidence_kind"] == "legacy_heuristic_score"
     assert bool(artifacts[0]["is_promoted"]) is True

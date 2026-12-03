@@ -4,6 +4,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from infrastructure.db.core.connection import get_connection
+from infrastructure.db.core.transactions import JoinedTransaction
 from infrastructure.db.core.json import from_json, to_json
 from infrastructure.db.core.tenancy import ensure_client
 
@@ -115,15 +116,20 @@ def update_job_status(
     if client_id:
         where_clause += " AND client_id = ?"
         params.append(client_id)
-    conn.execute(
-        f"""
-        UPDATE validation_jobs
-        SET {", ".join(updates)}
-        {where_clause}
-        """,
-        params,
-    )
-    conn.commit()
+    transaction = JoinedTransaction(conn, "validation_status")
+    try:
+        conn.execute(
+            f"""
+            UPDATE validation_jobs
+            SET {", ".join(updates)}
+            {where_clause}
+            """,
+            params,
+        )
+        transaction.commit()
+    except Exception:
+        transaction.rollback()
+        raise
     return get_job(job_id, client_id=client_id)
 
 

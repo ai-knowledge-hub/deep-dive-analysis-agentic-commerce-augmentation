@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ExperimentVariantRunItem } from "./ExperimentVariantRunItem";
 
 describe("ExperimentVariantRunItem", () => {
-  it("uses confidence wording for metric output", () => {
+  it.each([
+    [undefined, "Legacy belief score"],
+    ["heuristic-belief.v2", "Belief score (heuristic)"],
+  ])("labels %s scores without implying calibrated confidence", (version, label) => {
     render(
       <ExperimentVariantRunItem
         variant={{
@@ -24,6 +27,7 @@ describe("ExperimentVariantRunItem", () => {
           win_rate: 0.6,
           total_runs: 5,
           posterior: 0.74,
+          belief_algorithm_version: version,
           decision_action: "continue",
         }}
         runButtonProminent={false}
@@ -36,7 +40,8 @@ describe("ExperimentVariantRunItem", () => {
       />,
     );
 
-    expect(screen.getByText(/Confidence: 0.74/i)).toBeInTheDocument();
+    expect(screen.getByText(`${label}: 0.74`)).toBeInTheDocument();
+    expect(screen.getByText(/Not a calibrated probability of improvement/i)).toBeInTheDocument();
     expect(screen.queryByText(/Posterior/i)).not.toBeInTheDocument();
   });
 

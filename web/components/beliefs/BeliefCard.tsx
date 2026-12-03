@@ -15,7 +15,7 @@ interface BeliefCardProps {
     hypothesis: Record<string, any>;
     evidence: Record<string, any>;
     recommendation: string;
-    confidence: number;
+    confidence?: number | null;
     metadata: Record<string, any>;
     created_at: string;
   };
@@ -25,21 +25,25 @@ interface BeliefCardProps {
 export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const getConfidenceColor = (confidence: number): string => {
+  const confidence = typeof belief.confidence === "number" && Number.isFinite(belief.confidence)
+    ? belief.confidence : null;
+
+  const getConfidenceColor = (confidence: number | null): string => {
+    if (confidence === null) return "#94a3b8";
     if (confidence >= 0.7) return "#1cc886"; // green - high
     if (confidence >= 0.5) return "#fbbf24"; // yellow - medium
     return "#fb923c"; // orange - low
   };
 
-  const getConfidenceLabel = (confidence: number): string => {
-    if (confidence >= 0.7) return "High Confidence";
-    if (confidence >= 0.5) return "Medium Confidence";
-    return "Low Confidence";
+  const getConfidenceLabel = (confidence: number | null): string => {
+    if (confidence === null) return "Unknown heuristic support";
+    if (confidence >= 0.7) return "High heuristic support";
+    if (confidence >= 0.5) return "Medium heuristic support";
+    return "Low heuristic support";
   };
 
-  const confidenceColor = getConfidenceColor(belief.confidence);
-  const confidenceLabel = getConfidenceLabel(belief.confidence);
-  const confidencePercentage = Math.round(belief.confidence * 100);
+  const confidenceColor = getConfidenceColor(confidence);
+  const confidenceLabel = getConfidenceLabel(confidence);
 
   const formatDate = (dateString: string): string => {
     const date = new Date(dateString);
@@ -91,7 +95,7 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
           style={{ borderColor: confidenceColor }}
         >
           <span className="confidence-value" style={{ color: confidenceColor }}>
-            {confidencePercentage}%
+            {confidence?.toFixed(2) ?? "—"}
           </span>
           <span className="confidence-label">{confidenceLabel}</span>
         </div>
@@ -99,6 +103,7 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
 
       <div className="belief-card__body">
         <div className="belief-section belief-section--summary">
+          <p className="panel__muted">Heuristic support score, not a calibrated probability of improvement.</p>
           <h6>Summary</h6>
           <p className="belief-summary">
             {belief.metadata?.summary

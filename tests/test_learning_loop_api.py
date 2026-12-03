@@ -206,3 +206,36 @@ def test_validation_external_rejects_out_of_range_score(client: TestClient):
     )
     assert submit_external.status_code == 400
     assert "score" in submit_external.json()["detail"].lower()
+
+
+def test_belief_observation_replay_conflict_and_invalid_inputs(client):
+    payload = {
+        "client_id": "client-a",
+        "hypothesis_key": "fit",
+        "observation_id": "case-1",
+        "evidence": {"score": 0.5},
+    }
+    first = client.post("/beliefs/update", json=payload)
+    assert first.status_code == 200
+    assert first.json()["revision"]["posterior"] == 0.5
+    assert first.json()["revision"]["is_calibrated"] is False
+    assert client.post("/beliefs/update", json=payload).json() == first.json()
+    assert (
+        client.post(
+            "/beliefs/update", json={**payload, "evidence": {"score": 0.9}}
+        ).status_code
+        == 409
+    )
+    for invalid in (
+        {"likelihood": 1.1},
+        {"evidence": {"score": "0.5"}},
+        {"observation_id": "validation-job:spoof"},
+    ):
+        assert (
+            client.post("/beliefs/update", json={**payload, **invalid}).status_code
+            == 422
+        )
+    assert (
+        len(client.get("/beliefs/revisions?client_id=client-a").json()["revisions"])
+        == 1
+    )

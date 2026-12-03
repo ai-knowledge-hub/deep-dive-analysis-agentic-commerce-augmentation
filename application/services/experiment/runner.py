@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 from typing import Literal
 from typing import Any, Dict, List, Optional
 
@@ -230,7 +232,7 @@ class ExperimentRunner:
                 if consensus_winner == product["id"]:
                     weighted_judge_consensus_wins += query_weight
 
-            self._deps.experiment_runs.create_run(
+            experiment_run = self._deps.experiment_runs.create_run(
                 experiment_id=experiment_id,
                 variant_id=variant_id,
                 query_id=query["id"],
@@ -243,6 +245,7 @@ class ExperimentRunner:
 
             runs_payload.append(
                 {
+                    "experiment_run_id": experiment_run["id"],
                     "query_id": query["id"],
                     "query_text": query["query_text"],
                     "query_weight": query_weight,
@@ -289,6 +292,9 @@ class ExperimentRunner:
             else None
         )
         metrics = {
+            "belief_observation_id": "experiment-runs:" + hashlib.sha256(
+                json.dumps(sorted(item["experiment_run_id"] for item in runs_payload)).encode()
+            ).hexdigest(),
             "total_runs": total,
             "competitive_runs": competitive_runs,
             "single_candidate_runs": single_candidate_runs,
@@ -652,7 +658,15 @@ class ExperimentRunner:
             product_id=experiment.get("product_id"),
             hypothesis_key=f"experiment_hypothesis:{hypothesis_id}",
             evidence=evidence,
+            observation_id=metrics.get("belief_observation_id"),
         )
+        metrics.update({
+            "belief_revision_id": revision["id"],
+            "belief_algorithm_version": revision["algorithm_version"],
+            "posterior_kind": revision["posterior_kind"],
+            "confidence_kind": revision["confidence_kind"],
+            "is_calibrated": revision["is_calibrated"],
+        })
         posterior = revision.get("posterior")
         try:
             return float(posterior)
@@ -1267,6 +1281,7 @@ class ExperimentRunner:
             )
 
         metrics = dict((latest_metric.get("metrics") or {}))
+        metrics.setdefault("belief_observation_id", f"experiment-metric:{latest_metric['id']}")
         snapshot_version = int(metrics.get("snapshot_version") or 0)
         if snapshot_version > 0 and metrics.get("baseline_win_rate") is None:
             baseline = self._get_baseline_win_rate_for_snapshot(

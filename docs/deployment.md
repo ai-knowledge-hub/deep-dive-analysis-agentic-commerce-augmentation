@@ -132,6 +132,25 @@ Notes:
 - Canonical schema and migrations are under `shared/db/schema.sql` and `shared/db/migrations/*.sql`.
 - Runtime DB adapters are grouped under `infrastructure/db/{core,agent,experiment,validation,loop,catalog,session,search,workflow}`.
 
+### Learning observation migration
+
+Apply migration **066** after 065, before deploying the repaired belief writer.
+It adds observation identity, request hash, algorithm version and predecessor
+fields without rewriting historical evidence. Deploy the new writer on every
+API/worker that updates beliefs; old writers remain SQL-compatible but create
+legacy rows outside the deduplication guarantee. A mixed deployment therefore
+cannot claim the repair across all learning paths.
+
+Keep this additive schema during rollback. Old readers can read numeric fields,
+but do not understand the uncalibrated-score metadata or v2 lineage. Quiesce
+learning writes before application rollback, and retain the new reader labels
+where scores inform users. New observation rows are immutable and reject SQL
+replacement, update and deletion, including destructive parent cascades or
+scope nullification. Retain catalog identities referenced by these
+records; this migration supplies no evidence-purge mechanism. Verify migration
+on a disposable copy first. No historical confidence or previously distilled
+memory is backfilled; see the [observation contract](architecture-learning-loop.md).
+
 ### Approval and governed-effect migrations
 
 Provider-budget enrollment requires migration 065 after 064 and matching code

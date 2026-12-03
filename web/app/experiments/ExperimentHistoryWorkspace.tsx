@@ -1095,7 +1095,7 @@ function ExperimentsPageContent() {
       { id: 5, label: "Variants ready", done: variantsReady },
       { id: 6, label: "Experiment run completed", done: runCompleted },
       { id: 7, label: "Validation completed", done: validated },
-      { id: 8, label: "Confidence updated", done: posteriorUpdated },
+      { id: 8, label: "Belief score updated", done: posteriorUpdated },
     ];
   }, [
     experimentForm.batteryId,

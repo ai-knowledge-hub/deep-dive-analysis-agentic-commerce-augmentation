@@ -152,6 +152,10 @@ class LoopMaintenanceService:
                 "support_count": max(1, int(evidence_ref.get("support_size", 1))),
                 "summary": f"Belief trend for {revision.get('hypothesis_key')}",
                 "source_revision_id": revision.get("id"),
+                "confidence_kind": revision.get("confidence_kind", "legacy_heuristic_score"),
+                "posterior_kind": revision.get("posterior_kind", "legacy_heuristic_score"),
+                "belief_algorithm_version": revision.get("algorithm_version", "legacy.heuristic.v1"),
+                "is_calibrated": False,
                 "provider": provider or None,
             }
             artifact = self._memory.distill(
