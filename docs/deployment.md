@@ -132,6 +132,18 @@ Notes:
 - Canonical schema and migrations are under `shared/db/schema.sql` and `shared/db/migrations/*.sql`.
 - Runtime DB adapters are grouped under `infrastructure/db/{core,agent,experiment,validation,loop,catalog,session,search,workflow}`.
 
+### Merchant diagnostic migration
+
+Apply **067 after 066** before enabling the diagnostic capture API/UI. It adds
+append-only protocol/capture tables. The new experiment delete path holds one
+transaction and refuses deletion when diagnostic history exists; every writer
+must receive that guard. Quiesce diagnostic creation and experiment deletion
+during mixed rollout/rollback, and retain the schema and delete guard on rollback.
+Read-only old clients remain usable; diagnostics do not backfill or certify old
+metrics. The web BFF reuses separate `OPERATOR_BFF_SIGNING_SECRET` and
+`OPERATOR_COMMAND_BFF_SIGNING_SECRET` with its own body-bound audience. No new
+provider credentials are required. [Pilot implementation and local example](merchant-diagnostic-pilot.md#measurement-contract-and-implementation).
+
 ### Learning observation migration
 
 Apply migration **066** after 065, before deploying the repaired belief writer.

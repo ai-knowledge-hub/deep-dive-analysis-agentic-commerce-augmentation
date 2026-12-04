@@ -6,15 +6,13 @@ from typing import Any, Dict, List, Optional
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.json import from_json, to_json
 from infrastructure.db.core.tenancy import ensure_client
-from infrastructure.db.search.analytics_events import delete_events_for_experiment
-from infrastructure.db.experiment.experiment_recommendations import (
-    delete_recommendations_for_experiment,
+from infrastructure.db.core.transactions import JoinedTransaction
+from infrastructure.db.experiment.diagnostics import (
+    freeze_diagnostic_protocol as freeze_diagnostic_protocol,
+    record_diagnostic_observation as record_diagnostic_observation,
+    load_diagnostic_state as load_diagnostic_state,
 )
-from infrastructure.db.experiment.experiment_runs import (
-    delete_metrics_for_experiment,
-    delete_runs_for_experiment,
-)
-from infrastructure.db.experiment.experiment_validations import delete_validations_for_experiment
+from domain.diagnostics.models import DiagnosticConflict
 
 
 def create_experiment(
@@ -53,7 +51,9 @@ def create_experiment(
     return get_experiment(experiment_id) or {}
 
 
-def get_experiment(experiment_id: str, *, client_id: str | None = None) -> Dict[str, Any] | None:
+def get_experiment(
+    experiment_id: str, *, client_id: str | None = None
+) -> Dict[str, Any] | None:
     conn = get_connection()
     if client_id:
         row = conn.execute(
@@ -204,7 +204,9 @@ def get_variant(variant_id: str) -> Dict[str, Any] | None:
     return _variant_row(row) if row else None
 
 
-def list_variants(experiment_id: str, *, client_id: Optional[str] = None) -> List[Dict[str, Any]]:
+def list_variants(
+    experiment_id: str, *, client_id: Optional[str] = None
+) -> List[Dict[str, Any]]:
     if client_id:
         rows = (
             get_connection()
@@ -282,24 +284,37 @@ def list_all_experiments(
 
 def delete_experiment(*, experiment_id: str, client_id: str) -> bool:
     conn = get_connection()
-    existing = get_experiment(experiment_id, client_id=client_id)
-    if not existing:
-        return False
-    delete_metrics_for_experiment(experiment_id)
-    delete_runs_for_experiment(experiment_id)
-    delete_recommendations_for_experiment(experiment_id)
-    delete_validations_for_experiment(experiment_id)
-    delete_events_for_experiment(experiment_id)
-    conn.execute(
-        "DELETE FROM experiment_variants WHERE experiment_id = ?",
-        (experiment_id,),
-    )
-    conn.execute(
-        "DELETE FROM experiments WHERE id = ? AND client_id = ?",
-        (experiment_id, client_id),
-    )
-    conn.commit()
-    return True
+    tx = JoinedTransaction(conn, "delete_experiment")
+    try:
+        existing = get_experiment(experiment_id, client_id=client_id)
+        if not existing:
+            tx.commit()
+            return False
+        if conn.execute(
+            "SELECT 1 FROM diagnostic_protocols WHERE experiment_id=? LIMIT 1",
+            (experiment_id,),
+        ).fetchone():
+            raise DiagnosticConflict(
+                "Retain this experiment: it has immutable diagnostic history"
+            )
+        for table in (
+            "experiment_metrics",
+            "experiment_runs",
+            "experiment_recommendations",
+            "experiment_validations",
+            "analytics_events",
+            "experiment_variants",
+        ):
+            conn.execute(f"DELETE FROM {table} WHERE experiment_id=?", (experiment_id,))
+        conn.execute(
+            "DELETE FROM experiments WHERE id=? AND client_id=?",
+            (experiment_id, client_id),
+        )
+        tx.commit()
+        return True
+    except Exception:
+        tx.rollback()
+        raise
 
 
 def _experiment_row(row) -> Dict[str, Any]:
@@ -335,7 +350,9 @@ def _variant_row(row) -> Dict[str, Any]:
         "label": row["label"],
         "type": row["type"],
         "payload": from_json(row["payload_json"], default={}),
-        "hypothesis_id": row["hypothesis_id"] if "hypothesis_id" in row.keys() else None,
+        "hypothesis_id": row["hypothesis_id"]
+        if "hypothesis_id" in row.keys()
+        else None,
         "provenance": from_json(row["provenance_json"], default={})
         if "provenance_json" in row.keys()
         else {},

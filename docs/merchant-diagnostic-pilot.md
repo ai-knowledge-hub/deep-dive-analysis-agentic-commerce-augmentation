@@ -2,7 +2,7 @@
 
 Status: evaluation-plan
 Owner: product research
-Last verified: 2026-12-02
+Last verified: 2026-12-03
 Baseline: merged PR 173 at `5301d50`; public-source demonstration below.
 
 Validate whether a merchant will use and pay for an investigation of why an
@@ -87,12 +87,65 @@ links and product identity. Reordering text must not hide adverse conditions.
 No assistant comparison, confirmation trial or improvement estimate has yet run.
 An unchanged or worse result is a valid outcome.
 
-## Draft measurement contract
+## Measurement contract and implementation
+
+The first implementation attaches frozen, versioned diagnostic protocols and
+append-only scenario captures to an existing experiment. Open **Buyer scenario
+diagnostic** in experiment history, or follow its link from a saved run result.
+Freeze the current/candidate representations, buyer tasks, rubric version and
+source excerpts before recording paired captures. The underlying product and
+variant snapshots are retained; changes require a new version. Record source
+capture/expiry times, tools, context, budget, provider/model when used, and cost
+or unknown. Supported/contradicted findings require frozen reference IDs.
+Use the diagnostic version selector to revisit earlier criteria and captures;
+refreshing or recording on that version retains the selected history.
+
+Capture requires a current active human with tenant operator/admin/owner access;
+analysts can read. The same-origin BFF binds identity, operation and complete
+body hash in a dedicated audience, with separate read/write signing keys. API
+checks repeat under the storage lock. Captures are assessments by the recorded
+operator, not independent attestations of a source, assistant or merchant fact.
+They neither update beliefs automatically nor authorize effects or completion.
+
+Reports separate modes and authored examples, preserve missing/failed attempts,
+reject mismatched paired conditions, flag expired references and post-freeze
+representation changes, and count scenarios separately from repeated trials.
+Retrospective captures remain visible but cannot establish a pre-frozen test.
+Authored examples always request real captures, even if their invented outcomes
+look positive. A confirmation version must retain original representations and
+use fresh task IDs/text; semantic independence, evaluator calibration and causal
+or commercial lift remain unverified. No automatic publication is introduced.
+
+Migration **067** follows 066. Retain experiments with diagnostic history;
+experiment deletion now fails before deleting child records. Deploy the atomic
+delete guard on every writer and quiesce freeze/delete operations during mixed
+rollout or rollback. Keep the additive schema and retention guard on rollback.
+No historical metrics or observations are backfilled. Limits: 20 protocol
+versions per experiment, 20 scenarios/references per version, 120 captures per
+version, and 128 KiB per request/record. Broader safety/security controls and
+Phase 2 acceptance retain their current status.
+
+Run the **offline authored TV example** in a fresh disposable database:
+
+```bash
+./.venv/bin/python -m scripts.seed.seed_tv_diagnostic \
+  --database /tmp/tv-diagnostic-demo.sqlite \
+  --report /tmp/tv-diagnostic-report.txt
+```
+
+Existing files are refused. The command creates three buyer tasks, current and
+candidate variants, six authored captures, and a UTF-8 merchant-readable report.
+It makes no provider calls. References are qualified archival notes from this
+pilot, with date-only capture times normalized explicitly for the fixture;
+refresh them before any live finding. To inspect the example in the app, use
+that database for a local API, select the `diagnostic-tv-demo` tenant with mock
+user `mock-user-local`, and open the returned experiment ID. This does not
+establish assistant performance, customer demand or independent confirmation.
 
 For each scenario, record separate findings for access, factual representation,
 constraint fit, offer verification and the supported next step. Use supported,
-contradicted, unknown or unobserved, with a reason and source. These are proposed
-evaluation fields, not implemented runtime states or a new universal score.
+contradicted, unknown or unobserved, with a reason and source. These are diagnostic finding states, separate from workflow lifecycle states
+and from the existing ranking or belief scores.
 
 Retain scenario/version, product SKU, seller/offer when known, source version and
 retrieval time, surface/mode, market, relevant supplied context, available tools,
@@ -121,12 +174,11 @@ evidence. Reusing an observation must not increase evidence or confidence. A
 material unsupported claim or fabricated stock/delivery condition disqualifies
 the candidate even if its aggregate score improves.
 
-Before implementing learning changes, trace all belief writers: experiment run,
-posterior refresh, validation ingestion and the belief API. Define durable scoped
-observation identity, duplicate/conflict behavior, transaction-time concurrency,
-algorithm versioning and historical-reader compatibility. Existing belief scores
-remain historical heuristic outputs; do not relabel them as calibrated lift
-probabilities. This document selects no statistical model or database migration.
+The learning repair in PR 174 supplies scoped observation identity and versioned
+heuristic belief history. Diagnostic captures have their own stable identity
+(protocol/scenario/variant/trial) and immutable request hash; exact resubmission
+returns the original capture, changed evidence conflicts. Neither ledger proves
+statistical independence or a calibrated probability of improvement.
 
 ## Merchant discovery conversation
 
@@ -159,9 +211,9 @@ only establishes willingness to participate. Revise or stop if the findings do
 not inform a decision, existing tools resolve the problem adequately, evidence
 cannot be obtained, or delivery cost cannot support the proposed fee.
 
-Current state: public demonstration prepared; zero merchant conversations; fee
-unset; control/candidate trials and held-out confirmation unrun. Next, use this
-asset in discovery and repair the independently identified learning defects in a
-bounded implementation slice. Full live operator acceptance and its 5–7-session
+Current state: an offline authored demonstration and capture/reporting slice
+are implemented; zero merchant conversations and fee unset. Real assistant
+control/candidate trials and independent confirmation remain unrun. Next, refresh
+the references, collect actual paired observations, and use the report in discovery. Full live operator acceptance and its 5–7-session
 [usability study](user-testing-plan.md) remain separate requirements. Harness
 evolution follows a trustworthy measurement loop; the roadmap stays unchanged.

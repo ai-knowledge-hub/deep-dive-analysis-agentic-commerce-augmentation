@@ -25,6 +25,7 @@ from application.services.experiment.decision_policy import (
 from application.services.experiment.pairwise_judge import judge_pairwise
 from application.services.loop.belief_update_service import BeliefUpdateService, clamp
 from domain.simulation.ranking import score_for_product
+from domain.commerce.representation import effective_product_representation
 from domain.simulation.types import SimulationProduct
 from domain.conversation.research_failure import ResearchFailure
 from domain.workflow.provider_errors import ProviderExecutionBlocked
@@ -1337,25 +1338,17 @@ class ExperimentRunner:
 def _build_variant_product(
     *, product: Dict[str, Any], variant: Dict[str, Any]
 ) -> tuple[SimulationProduct, Dict[str, Any]]:
-    metadata = dict(product.get("metadata") or {})
-    variant_payload = variant.get("payload") or {}
-    payload_meta = variant_payload.get("metadata")
-    if isinstance(payload_meta, dict):
-        metadata.update(payload_meta)
-
-    name = variant_payload.get("name") or product.get("name") or "Product"
-    description = variant_payload.get("description") or product.get("description") or ""
-
+    effective = effective_product_representation(product=product, variant=variant)
     raw = {
         "id": product["id"],
         "brand_id": product.get("brand_id"),
-        "name": name,
-        "description": description,
-        "source": str(metadata.get("source") or "product"),
-        "url": metadata.get("offer_url") or metadata.get("url"),
-        "price": metadata.get("price"),
+        "name": effective["name"],
+        "description": effective["description"],
+        "source": effective["source"],
+        "url": effective["url"],
+        "price": effective["price"],
         "confidence": 0.7,
-        "metadata": metadata,
+        "metadata": effective["metadata"],
     }
 
     sim = SimulationProduct(

@@ -23,6 +23,7 @@ from api.routes import evidence as evidence_route
 from api.routes import simulation as simulation_route
 from api.routes import batteries as batteries_route
 from api.routes import experiments as experiments_route
+from api.routes import diagnostics as diagnostics_route
 from api.routes import beliefs as beliefs_route
 from api.routes import brands as brands_route
 from api.routes import webhooks as webhooks_route
@@ -80,6 +81,7 @@ if FastAPI:
     app.include_router(simulation_route.router)
     app.include_router(batteries_route.router)
     app.include_router(experiments_route.router)
+    app.include_router(diagnostics_route.router)
     app.include_router(beliefs_route.router)
     app.include_router(analytics_route.router)
     app.include_router(health_route.router)
