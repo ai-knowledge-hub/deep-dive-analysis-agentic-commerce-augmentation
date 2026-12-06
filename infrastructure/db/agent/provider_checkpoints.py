@@ -14,7 +14,8 @@ from domain.workflow.provider_budget import (
 from domain.workflow.provider_errors import ProviderCheckpointPending
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
-from infrastructure.db.agent import approval_persistence, provider_budget
+import infrastructure.db.agent.approval_persistence as approval_persistence
+import infrastructure.db.agent.provider_budget as provider_budget
 from infrastructure.db.agent.checkpoint_scope import (
     decoded,
     encoded,

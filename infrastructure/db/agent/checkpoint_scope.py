@@ -9,7 +9,7 @@ from domain.workflow.approval_serialization import (
     approval_envelope_from_payload,
     approval_envelope_digest,
 )
-from infrastructure.db.agent import approval_persistence
+import infrastructure.db.agent.approval_persistence as approval_persistence
 
 
 def encoded(value):

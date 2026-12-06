@@ -13,7 +13,7 @@ import pytest
 
 from application.services.experiment.runner import ExperimentRunner
 from infrastructure.db.core.connection import get_connection
-from infrastructure.db.agent import provider_checkpoints
+import infrastructure.db.agent.provider_checkpoints as provider_checkpoints
 from tests.modules import test_session_provider_connections as sessions
 from tests.modules.test_operator_workspace import workspace_api as workspace_api
 from tests.modules.test_session_provider_connections import (

@@ -8,7 +8,7 @@ from domain.workflow.provider_usage import summarize_charges, validate_observati
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
 import infrastructure.db.agent.provider_budget as provider_budget
-from infrastructure.db.agent import provider_checkpoints as _checkpoints
+import infrastructure.db.agent.provider_checkpoints as _checkpoints
 
 
 MAX_REQUESTS = 1000
