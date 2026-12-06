@@ -8,6 +8,8 @@ import { useAIProviders } from "./AIProvidersContext";
 import { AIProvidersProvider } from "./AIProvidersProvider";
 import { AIProvidersDialog } from "./AIProvidersDialog";
 import { SessionRunControls } from "./SessionRunControls";
+import { CheckpointRecoveryControls } from "./CheckpointRecoveryControls";
+import { OperatorWorkspacePrompts } from "../agent/OperatorWorkspacePrompts";
 import type { AgentRun, AgentAction } from "../../lib/types";
 const session = { connected: true, connection_id: "opaque-reference", disconnect_token: "revoke-only", ceiling: "5", model: "provider/first", models: [{ id: "provider/first", name: "First" }, { id: "provider/second", name: "Second" }] };
 function Fixture() { const state = useAIProviders(); return <><span data-testid="model">{state?.session.model ?? "disconnected"}</span><AIProvidersDialog open onClose={() => {}} /></>; }
@@ -72,4 +74,63 @@ it("sends the exact approved action for the bound run and refreshes its receipts
   fireEvent.click(step);
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body))).toEqual({ client_id: "tenant", operation: "step", run_id: "reviewed-run", action_id: "approved-action" });
+});
+
+it("refreshes a failed step so persisted outcomes replace stale approval prompts", async () => {
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(fetch).mockImplementation(async (_url, init) => new Response(JSON.stringify(
+    JSON.parse(String(init?.body)).operation === "step" ? { error: "Billing is delayed" } : session
+  ), { status: JSON.parse(String(init?.body)).operation === "step" ? 409 : 200 }));
+  render(<AIProvidersProvider><SessionRunControls run={run} actions={[{ id: "approved-action", status: "approved" } as AgentAction]} onRefresh={refresh} /></AIProvidersProvider>);
+  const step = screen.getByRole("button", { name: "Run next approved step" });
+  await waitFor(() => expect(step).toBeEnabled());
+  fireEvent.click(step);
+  await screen.findByRole("alert");
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("requires explicit confirmation and refreshes the checkpoint after a continuation response is lost", async () => {
+  let digest = "checkpoint-one";
+  const operations: Record<string, string>[] = [];
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const body = JSON.parse(String(init?.body)); operations.push(body);
+    if (body.operation === "continue") { digest = "checkpoint-two"; throw new Error("Response lost"); }
+    return new Response(JSON.stringify({ available: true, checkpoint_digest: digest, saved_responses: 1 }));
+  });
+  render(<CheckpointRecoveryControls clientId="tenant" runId="run" actionId="action" connected onRefresh={refresh} />);
+  const confirm = await screen.findByRole("button", { name: "Confirm and continue saved action" });
+  expect(operations.map((op) => op.operation)).toEqual(["checkpoint"]);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(operations).toHaveLength(3));
+  expect(operations[1]).toEqual({ client_id: "tenant", operation: "continue", run_id: "run", action_id: "action", checkpoint_digest: "checkpoint-one" });
+  expect(refresh).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and continue saved action" }));
+  await waitFor(() => expect(operations).toHaveLength(5));
+  expect(operations[3].checkpoint_digest).toBe("checkpoint-two");
+});
+
+it("blocks continuation when the bound session or complete checkpoint is unavailable", async () => {
+  const refresh = vi.fn();
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ available: true, checkpoint_digest: "saved", saved_responses: 1 })));
+  const view = render(<CheckpointRecoveryControls key="disconnected" clientId="tenant" runId="run" actionId="action" connected={false} onRefresh={refresh} />);
+  expect(await screen.findByRole("button", { name: "Confirm and continue saved action" })).toBeDisabled();
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ available: false, reason: "Historical response unavailable" })));
+  view.rerender(<CheckpointRecoveryControls key="historical" clientId="tenant" runId="run" actionId="action" connected onRefresh={refresh} />);
+  await screen.findByText("Historical response unavailable");
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+it("keeps later approvals and generic resume hidden while an earlier action needs recovery", () => {
+  const actions = [
+    { id: "first", sequence: 1, status: "executing" } as AgentAction,
+    { id: "next", sequence: 2, status: "proposed" } as AgentAction,
+  ];
+  const view = render(<OperatorWorkspacePrompts run={{ ...run, status: "paused", error: "Paid responses are checkpointed" }} actions={actions} busy={false} send={vi.fn()} />);
+  expect(screen.getByText(/current action has not completed/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Review action|Review resume/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Review cancellation" })).toBeInTheDocument();
+  view.rerender(<OperatorWorkspacePrompts run={{ ...run, status: "paused" }} actions={actions} busy={false} send={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Review resume" })).toBeInTheDocument();
 });

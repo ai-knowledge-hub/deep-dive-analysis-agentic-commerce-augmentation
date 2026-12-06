@@ -58,8 +58,14 @@ class ModelRequest:
     unit: str
     requested_model: str
     request_hash: str
+    request_ordinal: int | None = None
 
     def __post_init__(self):
+        if self.request_ordinal is not None and (
+            type(self.request_ordinal) is not int
+            or not 0 <= self.request_ordinal < 1000
+        ):
+            raise ValueError("Model request ordinal is invalid")
         for value in (self.provider, self.unit, self.requested_model):
             if type(value) is not str or not IDENTIFIER.fullmatch(value):
                 raise ValueError("Model request identity is invalid")
@@ -155,7 +161,7 @@ class ModelUsageSink(Protocol):
         read_budget: Callable | None,
     ) -> None: ...
 
-    def settle(self, *, call_id: str, usage: ModelUsage) -> None: ...
+    def settle(self, *, call_id: str, usage: ModelUsage, checkpoint=None) -> None: ...
 
 
 def reported_total(

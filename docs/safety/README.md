@@ -68,6 +68,14 @@ status, audits, workflow projection, and receipt commit atomically. The receipt
 certifies control-plane cancellation only. Worker interruption, propagation,
 and compensation remain outside this slice; SEC-17 remains planned.
 
+A paid-response retrieval wait may be abandoned by confirmed cancellation only
+after proving it unconsumed, fully settled, free of retrieval writes and leases,
+and free of unrelated unresolved work. Fresh human confirmation rechecks that
+proof under the write lock; the abandoned action becomes failed and its effect
+remains uncertain, with paid evidence preserved. This is neither interruption
+of in-flight work nor certified completion. Regression evidence is in
+`tests/modules/test_checkpoint_review_regressions.py`; control statuses are unchanged.
+
 
 Phase 2.4a adds exact conversational approve/reject review for one pending action.
 Preparation cannot mutate authority. Explicit confirmation binds the action,

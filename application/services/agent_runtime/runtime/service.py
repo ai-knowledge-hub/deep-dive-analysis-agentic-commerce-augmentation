@@ -3,17 +3,19 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
+from domain.workflow.provider_errors import ProviderCheckpointPending
+from .provider_recovery import continue_checkpoint
 
 from application.ports.deps import AppDeps
 from .completion import synchronize_run
 from application.services.agent_runtime.capabilities import CapabilityExecutionError
 from application.services.agent_runtime.approval_authorization import (
     ApprovalAuthorizationError,
-    validate_exact_action_approval,
 )
 from application.services.agent_runtime.runtime.authorized_execution import (
     AuthorizedExecutionState,
     execute_with_exact_authorization,
+    prepare_authorized_inputs,
 )
 from application.services.agent_runtime.runtime.audit import record_action_event
 from application.services.agent_runtime.runtime.action_claims import (
@@ -21,6 +23,7 @@ from application.services.agent_runtime.runtime.action_claims import (
 )
 from application.services.agent_runtime.runtime.failures import (
     capability_error_code,
+    pause_after_counter_delay,
     record_approval_authorization_failure,
     record_capability_failure,
     record_policy_failure_and_stop,
@@ -38,20 +41,16 @@ from application.services.agent_runtime.runtime.controls import (
     pause_run_control,
     start_run_control,
     require_step_access,
+    normalized_run_status,
 )
 from application.services.agent_runtime.runtime.payloads import hash_payload
 from application.services.agent_runtime.runtime.status import (
     apply_stopping_condition,
     compute_next_run_status,
 )
-from application.services.agent_runtime.harness_posture import (
-    HarnessPostureError,
-    validate_harness_memory_policy,
-)
 from application.services.agent_runtime.policy import PolicyEnforcer, PolicyError
 from application.services.agent_runtime.registry import (
     get_capability_spec,
-    get_harness_profile,
     next_state_for_capability,
 )
 
@@ -90,10 +89,16 @@ class AgentRuntimeService:
         return RuntimeResult(run=cancel_run_control(self, run_id))
 
     def step_once(
-        self, *, run_id: str, user_id: Optional[str], expected_action_id=None
+        self,
+        *,
+        run_id: str,
+        user_id: Optional[str],
+        expected_action_id=None,
+        checkpoint_digest=None,
     ) -> RuntimeResult:
         run = self._require_run(run_id)
-        require_step_access(self._deps, run)
+        if checkpoint_digest is None:
+            require_step_access(self._deps, run)
 
         lock_token = str(uuid.uuid4())
         acquired = self._deps.agent_runs.acquire_run_lock(
@@ -105,6 +110,17 @@ class AgentRuntimeService:
             raise RunBusyError("Run is currently busy; try again shortly.")
 
         try:
+            continuation = None
+            if checkpoint_digest is not None:
+                continuation = continue_checkpoint(
+                    deps=self._deps,
+                    run=run,
+                    action_id=expected_action_id,
+                    checkpoint_digest=checkpoint_digest,
+                    lock_token=lock_token,
+                    user_id=user_id,
+                )
+                run = self._require_run(run_id)
             self._deps.agent_runs.heartbeat_run_lock(
                 run_id=run_id,
                 lock_token=lock_token,
@@ -124,8 +140,16 @@ class AgentRuntimeService:
             if stop:
                 raise NoApprovedActionError(stop.note)
             require_step_access(self._deps, run)
-            action = claim_next_approved_action(
-                deps=self._deps, run_id=run_id, expected_action_id=expected_action_id
+            action = (
+                self._deps.agent_actions.get_agent_action(
+                    action_id=expected_action_id, client_id=run["client_id"]
+                )
+                if continuation
+                else claim_next_approved_action(
+                    deps=self._deps,
+                    run_id=run_id,
+                    expected_action_id=expected_action_id,
+                )
             )
             if not action:
                 if run.get("completion_projection_is_current") is True:
@@ -151,47 +175,18 @@ class AgentRuntimeService:
                 note=action.get("rationale"),
             )
 
-            capability_name = str(action.get("capability_name") or "")
-            spec = get_capability_spec(capability_name)
-            all_actions = self._deps.agent_actions.list_agent_actions(
-                agent_run_id=run_id, limit=500
-            )
+            spec = get_capability_spec(str(action.get("capability_name") or ""))
             execution_state = AuthorizedExecutionState()
+            if continuation:
+                execution_state.resume_execution_id = continuation.execution_id
             try:
-                if not spec:
-                    raise AgentRuntimeError(
-                        f"Unsupported capability: {capability_name}"
-                    )
-                try:
-                    validate_harness_memory_policy(
-                        harness_profile=get_harness_profile(run.get("harness_id"))
-                        or {},
-                        allowed_capabilities=[capability_name],
-                    )
-                except HarnessPostureError as exc:
-                    raise AgentRuntimeError(str(exc)) from exc
-                action_inputs = dict(action.get("inputs") or {})
-                self._policy.validate_action_preflight(
-                    run=run, action=action, spec=spec
-                )
-                execution_state.authorization = validate_exact_action_approval(
+                inputs = prepare_authorized_inputs(
                     deps=self._deps,
                     run=run,
                     action=action,
                     spec=spec,
-                )
-                inputs = (
-                    action_inputs
-                    if execution_state.authorization is not None
-                    else spec.normalize_inputs(action_inputs)
-                )
-                self._policy.validate_action_execution(
-                    run=run,
-                    action=action,
-                    spec=spec,
-                    all_actions=all_actions,
-                    inputs=inputs,
-                    approval_authorized=execution_state.authorization is not None,
+                    policy=self._policy,
+                    state=execution_state,
                 )
                 with self._deps.agent_runs.maintain_run_lock(
                     run_id=run_id,
@@ -208,6 +203,15 @@ class AgentRuntimeService:
                         user_id=user_id,
                         state=execution_state,
                     )
+            except ProviderCheckpointPending as exc:
+                paused = pause_after_counter_delay(
+                    deps=self._deps,
+                    run=run,
+                    action=action,
+                    state=execution_state,
+                    lock_token=lock_token,
+                )
+                return RuntimeResult(run=paused, action=action, message=str(exc))
             except ApprovalAuthorizationError as exc:
                 record_approval_authorization_failure(
                     deps=self._deps,
@@ -307,7 +311,7 @@ class AgentRuntimeService:
                     lock_token=lock_token,
                 )
             else:
-                next_state = next_state_for_capability(capability_name)
+                next_state = next_state_for_capability(spec.name)
                 if next_state:
                     self._deps.agent_runs.update_agent_run(
                         run_id=run_id, state=next_state
@@ -329,7 +333,7 @@ class AgentRuntimeService:
 
     def reconcile_run_status(self, *, run_id: str) -> RuntimeResult:
         run = self._require_run(run_id)
-        if self._normalized_status(run) in _TERMINAL_STATUSES:
+        if normalized_run_status(run) in _TERMINAL_STATUSES:
             return RuntimeResult(run=run)
         if run.get("completion_projection_is_current") is True:
             return RuntimeResult(run=run)
@@ -379,12 +383,8 @@ class AgentRuntimeService:
             raise AgentRuntimeError(f"Run status changed while it was being {action}")
         return updated
 
-    def _normalized_status(self, run: Dict[str, Any]) -> str:
-        status = str(run.get("status") or "").strip().lower()
-        return "canceled" if status == "cancelled" else status
-
     def _assert_not_terminal(self, run: Dict[str, Any], *, action: str) -> None:
-        if self._normalized_status(run) in _TERMINAL_STATUSES:
+        if normalized_run_status(run) in _TERMINAL_STATUSES:
             raise AgentRuntimeError(f"Terminal runs cannot be {action}")
 
 

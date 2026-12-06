@@ -33,3 +33,14 @@ class ProviderExecutionBlocked(ValueError):
             "Execution blocked: provider billing evidence is pending. "
             "Preserve recorded work and reconcile before recovery; do not replay paid calls."
         )
+
+
+class ProviderCheckpointPending(ProviderExecutionBlocked):
+    """Known paid responses are saved; another request awaits counter evidence."""
+
+    def __init__(self):
+        ValueError.__init__(
+            self,
+            "Waiting for provider billing counters. Paid responses are checkpointed; "
+            "review continuation of this action when counters reconcile.",
+        )

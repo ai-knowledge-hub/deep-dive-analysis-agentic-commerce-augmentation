@@ -1032,6 +1032,19 @@ release prerequisites remain blocked.
   paginated views for all three contracts. Old readers retain their original
   tables and v1/v2 views, excluding v3 rows they cannot deserialize. Deploy the migration and backend before the new UI.
 
+Paid-response checkpoint waits have one bounded cancellation exception: an
+unconsumed, integrity-verified retrieval wait with every request settled, no
+retrieval writes, no lease and no unrelated executing or unresolved work is
+quiescent. Its exact wait/effect identities and saved frontier are included in
+the v3 proposal preflight and cancellation audit anchors. Fresh human authority
+and the complete proof are rechecked under the final write lock, independently
+of the expired provider session or original action approval. Cancellation also
+marks that abandoned action failed and its effect uncertain with reason
+`checkpoint_abandoned`; it does not fabricate success or erase partial evidence.
+Those changes, lifecycle state, projections, audits and receipt are atomic.
+All other in-flight and uncertain effects retain the existing cancellation
+blockers. An abandoned wait cannot resume, and does not certify a budget seal.
+
 
 ## Phase 2.4a conversational exact action review
 

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from domain.workflow.lifecycle import WorkflowStatus, require_workflow_transition
+from domain.workflow.provider_errors import ProviderCheckpointPending
 
 
 PROPOSAL_CONTRACT = "workflow.operator-command-proposal.v1"
@@ -355,6 +356,10 @@ def resume_target_status(run: dict[str, Any]) -> str:
     The sequential compatibility runtime returns planned for plan_only; this
     does not add a paused->planned edge to the portable workflow kernel.
     """
+    if run.get("error", run.get("error_text")) == str(ProviderCheckpointPending()):
+        raise OperatorCommandInvariantError(
+            "Continue the exact saved action from its checkpoint"
+        )
     if run.get("status") != "paused" or run.get("run_mode") not in RESUME_MODES:
         raise OperatorCommandInvariantError(
             "resume requires a paused run in a supported mode"

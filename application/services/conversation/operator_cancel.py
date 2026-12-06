@@ -54,8 +54,19 @@ def conversational_cancel_preflight(
         blockers.append(
             "The complete action state exceeds the supported confirmation bound."
         )
+    abandonments = []
     for action in actions:
-        if action.get("status") == "executing":
+        checkpoint = None
+        if action.get("status") == "executing" and deps.provider_usage is not None:
+            try:
+                checkpoint = deps.provider_usage.checkpoint_abandonment(
+                    tenant_id=tenant_id, workflow_id=run_id, action_id=action["id"]
+                )
+            except (ValueError, KeyError):
+                checkpoint = None
+        if checkpoint:
+            abandonments.append(checkpoint)
+        if action.get("status") == "executing" and not checkpoint:
             blockers.append(
                 "An action is still executing; reconcile it before canceling."
             )
@@ -64,7 +75,11 @@ def conversational_cancel_preflight(
             workflow_id=run_id,
             action_id=action["id"],
         )
-        if effect and effect.get("status") in {"started", "uncertain"}:
+        if (
+            effect
+            and effect.get("status") in {"started", "uncertain"}
+            and not checkpoint
+        ):
             blockers.append(
                 "An effect is unreconciled; cancellation cannot interrupt or undo it. Use governed recovery."
             )
@@ -78,9 +93,17 @@ def conversational_cancel_preflight(
         "completion_verified": completion_verified,
         "requires_confirmation": True,
         "confirmation_scope": "exact_cancel_proposal",
+        **({"checkpoint_abandonments": abandonments} if abandonments else {}),
         "governing_registry_digest": canonical_digest(registry_contract_payload()),
         "predicted_run_status": "canceled",
         "warnings": [
+            *(
+                [
+                    "Cancellation abandons the saved action. Paid evidence is retained; its effect remains unresolved and no completion or refund is claimed."
+                ]
+                if abandonments
+                else []
+            ),
             "Cancellation is terminal. Continue only through a separately authorized new run.",
             "This changes control-plane state and does not undo completed effects or certify worker interruption.",
         ],

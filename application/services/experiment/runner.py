@@ -30,6 +30,7 @@ from domain.simulation.types import SimulationProduct
 from domain.conversation.research_failure import ResearchFailure
 from domain.workflow.provider_errors import ProviderExecutionBlocked
 from shared.config.env import settings
+from shared.llm.response_checkpoint import checkpoint_guard
 
 
 @dataclass
@@ -293,8 +294,11 @@ class ExperimentRunner:
             else None
         )
         metrics = {
-            "belief_observation_id": "experiment-runs:" + hashlib.sha256(
-                json.dumps(sorted(item["experiment_run_id"] for item in runs_payload)).encode()
+            "belief_observation_id": "experiment-runs:"
+            + hashlib.sha256(
+                json.dumps(
+                    sorted(item["experiment_run_id"] for item in runs_payload)
+                ).encode()
             ).hexdigest(),
             "total_runs": total,
             "competitive_runs": competitive_runs,
@@ -463,25 +467,18 @@ class ExperimentRunner:
             )
             payloads.append((query_id, retrieval_payload))
 
-        # Research failure for a later query must not persist earlier partial
-        # snapshots or advertise a frozen protocol.
-        for query_id, retrieval_payload in payloads:
-            self._deps.experiment_retrieval_snapshots.create_snapshot(
-                experiment_id=experiment_id,
-                battery_id=battery_id,
-                query_id=query_id,
-                snapshot_version=next_version,
-                retrieval=retrieval_payload,
-            )
-
-        self._deps.experiments.update_experiment(
+        # Recheck authority and definition under the final write lock, then
+        # commit all evidence and the frozen version together.
+        self._deps.experiment_retrieval_snapshots.commit_protocol(
             experiment_id=experiment_id,
             client_id=client_id,
-            competitor_policy={
-                **(experiment.get("competitor_policy") or {}),
-                "protocol": {"frozen": True, "snapshot_version": next_version},
-            },
-            protocol_snapshot_version=next_version,
+            battery_id=battery_id,
+            snapshot_version=next_version,
+            expected_queries=[
+                (str(q["id"]), str(q["query_text"])) for q in enabled_queries
+            ],
+            payloads=payloads,
+            authorize=checkpoint_guard(),
         )
         return next_version, candidates_by_query
 
@@ -661,13 +658,15 @@ class ExperimentRunner:
             evidence=evidence,
             observation_id=metrics.get("belief_observation_id"),
         )
-        metrics.update({
-            "belief_revision_id": revision["id"],
-            "belief_algorithm_version": revision["algorithm_version"],
-            "posterior_kind": revision["posterior_kind"],
-            "confidence_kind": revision["confidence_kind"],
-            "is_calibrated": revision["is_calibrated"],
-        })
+        metrics.update(
+            {
+                "belief_revision_id": revision["id"],
+                "belief_algorithm_version": revision["algorithm_version"],
+                "posterior_kind": revision["posterior_kind"],
+                "confidence_kind": revision["confidence_kind"],
+                "is_calibrated": revision["is_calibrated"],
+            }
+        )
         posterior = revision.get("posterior")
         try:
             return float(posterior)
@@ -1282,7 +1281,9 @@ class ExperimentRunner:
             )
 
         metrics = dict((latest_metric.get("metrics") or {}))
-        metrics.setdefault("belief_observation_id", f"experiment-metric:{latest_metric['id']}")
+        metrics.setdefault(
+            "belief_observation_id", f"experiment-metric:{latest_metric['id']}"
+        )
         snapshot_version = int(metrics.get("snapshot_version") or 0)
         if snapshot_version > 0 and metrics.get("baseline_win_rate") is None:
             baseline = self._get_baseline_win_rate_for_snapshot(

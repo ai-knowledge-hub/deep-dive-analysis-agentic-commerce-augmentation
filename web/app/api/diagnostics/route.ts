@@ -2,19 +2,13 @@ import { createHash, createHmac } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { isMockAuthEnabled } from "@/lib/auth-mode";
+import { sameOrigin } from "@/lib/server/sameOrigin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  // Next may reconstruct request.url with its internal listener hostname. Host
-  // retains the browser's destination; never trust a forwarded-host override.
-  const listener = new URL(request.url);
-  const destination = request.headers.get("host") ?? listener.host;
-  let sameOrigin = !origin;
-  try { if (origin) { const parsed = new URL(origin); sameOrigin = ["http:", "https:"].includes(parsed.protocol) && parsed.protocol === listener.protocol && parsed.host === destination; } } catch { sameOrigin = false; }
-  if (!sameOrigin || request.headers.get("sec-fetch-site") === "cross-site") {
+  if (!sameOrigin(request)) {
     return NextResponse.json({ detail: "Same-origin request required" }, { status: 403 });
   }
   const userId = isMockAuthEnabled() ? process.env.NEXT_PUBLIC_MOCK_USER_ID?.trim() || "mock-user-local" : auth().userId;

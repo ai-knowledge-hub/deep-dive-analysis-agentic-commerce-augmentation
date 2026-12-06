@@ -97,18 +97,67 @@ describe("buyer diagnostic", () => {
     for (const [, init] of vi.mocked(fetch).mock.calls.slice(1)) expect(JSON.parse(String(init?.body))).toMatchObject({ operation: "read", protocol_id: "p" });
   });
 
-  it("captures each required stage and preserves unknown cost", () => {
-    const save = vi.fn();
-    render(<DiagnosticObservationForm protocol={protocol} busy={false} onSave={save} />);
-    fireEvent.change(screen.getByLabelText("Observed surface (required)"), { target: { value: "Browser capture" } });
-    fireEvent.change(screen.getByLabelText("Captured response or failure note (required)"), { target: { value: "Captured product answer" } });
-    for (const label of screen.getAllByLabelText("Reason (required)")) fireEvent.change(label, { target: { value: "Insufficient evidence" } });
-    fireEvent.submit(screen.getByRole("form", { name: "Capture evidence for one trial", hidden: true }));
+  it("requires review, preserves actual evidence and unknown cost, and clears the paired answer", async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    openCapture(save);
+    fillCapture();
+    fireEvent.submit(screen.getByRole("form", { name: "Retain the observed evidence", hidden: true }));
+    fireEvent.submit(screen.getByRole("form", { name: "Review and confirm findings", hidden: true }));
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I reviewed these recorded findings/, hidden: true }));
+    fireEvent.submit(screen.getByRole("form", { name: "Review and confirm findings", hidden: true }));
+    await screen.findByRole("heading", { name: "Capture saved", hidden: true });
     const capture = save.mock.calls[0][0];
     expect(Object.keys(capture.findings)).toEqual(stageKeys);
-    expect(capture).toMatchObject({ variant_id: "control", pair_id: "trial-1", cost_amount: null, cost_unit: null });
-    expect(capture.conditions).toMatchObject({ mode: "manual_inspection", capture: "operator_capture" });
-    expect(Object.values(capture.findings).every((v: any) => v.status === "unknown")).toBe(true);
+    expect(capture).toMatchObject({ variant_id: "control", pair_id: "trial-1", cost_amount: null, cost_unit: null,
+      response: "Actual captured answer", provenance: { protocol_id: "p", scenario_id: "bright", variant_id: "control", prompt: "\n  Actual prompt\n", findings_confirmed: true } });
+    expect(capture.conditions).toMatchObject({ mode: "assistant_observation", capture: "operator_capture", input_context: "supplied_packet" });
+    expect(Object.values(capture.findings).every((v: any) => v.status === "unobserved")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Capture the other representation", hidden: true }));
+    expect(screen.getByLabelText("Observed surface (required)")).toHaveValue("Real assistant surface");
+    expect(screen.getByLabelText("Actual prompt (required)")).toHaveValue("");
+    expect(screen.getByLabelText("Captured response or failure note (required)")).toHaveValue("");
+    expect(screen.getByText(/Proposed \/ candidate: Proposed copy/)).toBeInTheDocument();
+  });
+
+  it("retains a failed save for exact retry and clears confirmation when evidence changes", async () => {
+    const save = vi.fn().mockResolvedValue(false);
+    openCapture(save); fillCapture();
+    fireEvent.submit(screen.getByRole("form", { name: "Retain the observed evidence", hidden: true }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /I reviewed these recorded findings/, hidden: true }));
+    fireEvent.submit(screen.getByRole("form", { name: "Review and confirm findings", hidden: true }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    fireEvent.submit(screen.getByRole("form", { name: "Review and confirm findings", hidden: true }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1][0]).toEqual(save.mock.calls[0][0]);
+    fireEvent.click(screen.getByRole("button", { name: "Back to capture", hidden: true }));
+    expect(screen.getByLabelText("Actual prompt (required)")).toHaveValue("\n  Actual prompt\n");
+    fireEvent.change(screen.getByLabelText("Captured response or failure note (required)"), { target: { value: "Revised answer" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Retain the observed evidence", hidden: true }));
+    expect(screen.getByRole("checkbox", { name: /I reviewed these recorded findings/, hidden: true })).not.toBeChecked();
+    fireEvent.submit(screen.getByRole("form", { name: "Review and confirm findings", hidden: true }));
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("requires a source for supported findings and an explicit unavailable-prompt reason", async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    openCapture(save); fillCapture();
+    fireEvent.click(screen.getByRole("checkbox", { name: "The actual prompt is unavailable", hidden: true }));
+    fireEvent.change(screen.getByLabelText("Why is the prompt unavailable? (required)"), { target: { value: "Original chat no longer accessible" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Retain the observed evidence", hidden: true }));
+    const factual = screen.getByRole("group", { name: "Factual representation", hidden: true });
+    fireEvent.change(within(factual).getByLabelText("Finding"), { target: { value: "supported" } });
+    fireEvent.change(within(factual).getByLabelText("Reason (required)"), { target: { value: "Exact SKU retained" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /I reviewed these recorded findings/, hidden: true }));
+    fireEvent.submit(screen.getByRole("form", { name: "Review and confirm findings", hidden: true }));
+    expect(await screen.findByRole("alert", { hidden: true })).toHaveTextContent("Cite a frozen reference");
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(within(factual).getByRole("checkbox", { name: /^Reference 1:/, hidden: true }));
+    expect(screen.getByRole("checkbox", { name: /I reviewed these recorded findings/, hidden: true })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I reviewed these recorded findings/, hidden: true }));
+    fireEvent.submit(screen.getByRole("form", { name: "Review and confirm findings", hidden: true }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0].provenance).toMatchObject({ prompt: null, prompt_unavailable_reason: "Original chat no longer accessible" });
   });
 
   it("freezes buyer tasks and the source date without calling any provider", () => {
@@ -120,3 +169,17 @@ describe("buyer diagnostic", () => {
     expect(save.mock.calls[0][0].scenarios[0].buyer_task).toBe("Find a TV for a bright room");
   });
 });
+
+function openCapture(save: ReturnType<typeof vi.fn>) {
+  render(<DiagnosticObservationForm report={state.report!} busy={false} onSave={save} />);
+  fireEvent.click(screen.getByText("Record a scenario observation"));
+  fireEvent.submit(screen.getByRole("form", { name: "Choose the comparison", hidden: true }));
+}
+
+function fillCapture() {
+  fireEvent.change(screen.getByLabelText("Observed surface (required)"), { target: { value: "Real assistant surface" } });
+  fireEvent.change(screen.getByLabelText("Evidence mode"), { target: { value: "assistant_observation" } });
+  fireEvent.change(screen.getByLabelText("How was the evidence supplied?"), { target: { value: "supplied_packet" } });
+  fireEvent.change(screen.getByLabelText("Actual prompt (required)"), { target: { value: "\n  Actual prompt\n" } });
+  fireEvent.change(screen.getByLabelText("Captured response or failure note (required)"), { target: { value: "Actual captured answer" } });
+}

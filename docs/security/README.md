@@ -93,6 +93,16 @@ in-flight or unreconciled work. Migration 058 preserves v1/v2 evidence while
 adding immutable v3 history. Terminal cancellation receipts do not close the
 planned worker-interruption and late-worker controls.
 
+Confirmed cancellation can additionally abandon a proven quiescent retrieval
+checkpoint wait after its provider session or action approval expires. The
+separate current human cancellation authority remains mandatory. Exact wait,
+effect and saved-response membership are rechecked under the commit lock;
+active leases, consumed waits, corrupt/unsettled evidence, retrieval writes and
+unrelated unresolved effects block the exception. The original approval and
+paid evidence remain intact; the effect remains unresolved. See
+`tests/modules/test_checkpoint_review_regressions.py`. Broader control statuses
+are unchanged.
+
 
 Phase 2.4a adds exact conversational approve/reject review for one pending action.
 Preparation cannot mutate authority. Explicit confirmation binds the action,

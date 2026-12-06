@@ -129,27 +129,43 @@ def operator_proposal_view(proposal: dict[str, Any]) -> dict[str, Any]:
     """Add operator-facing consequences without changing the canonical proposal."""
 
     if proposal["command_type"] == "reconcile_effect":
-        return {**proposal, "consequences": [
-            "Records the existing verified effect outcome and restores its action projection.",
-            "No provider call, new effect start, new approval or retry occurs.",
-            "Cancellation, completed/paused state and unresolved stopping markers are preserved.",
-            "Effect success alone does not certify objective completion.",
-        ]}
+        return {
+            **proposal,
+            "consequences": [
+                "Records the existing verified effect outcome and restores its action projection.",
+                "No provider call, new effect start, new approval or retry occurs.",
+                "Cancellation, completed/paused state and unresolved stopping markers are preserved.",
+                "Effect success alone does not certify objective completion.",
+            ],
+        }
     if proposal["command_type"] == "retry":
-        return {**proposal, "consequences": [
-            "Creates one new proposed action with its own retry identity.",
-            "Fresh approval is required before execution; prior approval is not copied.",
-            "Confirmation does not execute work, start or resume this run, or reset budgets.",
-        ]}
-    if proposal['command_type'] in {'approve', 'reject'}:
-        return {**proposal, 'consequences': [
-            'This records the decision for the exact reviewed action only.',
-            'Approval does not execute the action or start or resume this run.',
-            'Execution rechecks policy, budgets, revocation and the exact approval at the effect boundary.',
-        ]}
+        return {
+            **proposal,
+            "consequences": [
+                "Creates one new proposed action with its own retry identity.",
+                "Fresh approval is required before execution; prior approval is not copied.",
+                "Confirmation does not execute work, start or resume this run, or reset budgets.",
+            ],
+        }
+    if proposal["command_type"] in {"approve", "reject"}:
+        return {
+            **proposal,
+            "consequences": [
+                "This records the decision for the exact reviewed action only.",
+                "Approval does not execute the action or start or resume this run.",
+                "Execution rechecks policy, budgets, revocation and the exact approval at the effect boundary.",
+            ],
+        }
     return {
         **proposal,
         "consequences": [
+            *(
+                [
+                    "Abandons the saved action and retains its paid evidence. The action is failed and its effect remains unresolved; no work is replayed or certified complete."
+                ]
+                if proposal["preflight"]["result"].get("checkpoint_abandonments")
+                else []
+            ),
             "Cancellation is terminal: this run cannot be resumed or receive new work.",
             "Continue only through a separately authorized new run.",
             "Existing approvals, results, evidence, stopping markers, and completed effects are preserved.",

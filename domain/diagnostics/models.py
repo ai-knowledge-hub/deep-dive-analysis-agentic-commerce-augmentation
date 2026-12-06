@@ -11,6 +11,7 @@ from pydantic import (
     ConfigDict,
     Field,
     HttpUrl,
+    StrictBool,
     StringConstraints,
     model_validator,
 )
@@ -134,6 +135,7 @@ class Conditions(FrozenInput):
     buyer_context: Text
     tools: list[Identity] = Field(default_factory=list, max_length=30)
     budget: Identity
+    input_context: Literal["supplied_packet", "live_surface", "unknown"] | None = None
 
     @model_validator(mode="after")
     def example_mode(self):
@@ -160,6 +162,45 @@ class Finding(FrozenInput):
         return self
 
 
+class CaptureProvenance(FrozenInput):
+    schema_version: Literal["diagnostic-capture.v1"]
+    protocol_id: Identity
+    scenario_id: Identity
+    variant_id: Identity
+    pair_id: Identity
+    prompt: Annotated[str, StringConstraints(strict=True, max_length=16000)] | None = (
+        None
+    )
+    prompt_unavailable_reason: Text | None = None
+    conversation_url: HttpUrl | None = None
+    presentation_note: (
+        Annotated[
+            str,
+            StringConstraints(
+                strict=True, strip_whitespace=True, min_length=1, max_length=4000
+            ),
+        ]
+        | None
+    ) = None
+    findings_confirmed: StrictBool
+
+    @model_validator(mode="after")
+    def reviewed_capture(self):
+        if not self.findings_confirmed:
+            raise ValueError("Capture findings require operator confirmation")
+        if self.prompt is not None and not self.prompt.strip():
+            raise ValueError("Record the actual prompt or why it is unavailable")
+        if (self.prompt is None) == (self.prompt_unavailable_reason is None):
+            raise ValueError(
+                "Record the actual prompt or why it is unavailable, not both"
+            )
+        if self.conversation_url and (
+            self.conversation_url.username or self.conversation_url.password
+        ):
+            raise ValueError("Conversation URLs must not contain credentials")
+        return self
+
+
 class ObservationInput(FrozenInput):
     scenario_id: Identity
     variant_id: Identity
@@ -173,6 +214,7 @@ class ObservationInput(FrozenInput):
     source_metric_id: Identity | None = None
     cost_amount: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     cost_unit: Literal["USD", "OpenRouter credits"] | None = None
+    provenance: CaptureProvenance | None = None
 
     @model_validator(mode="after")
     def complete(self):
@@ -190,10 +232,27 @@ class ObservationInput(FrozenInput):
             raise ValueError("Observation cannot be in the future")
         if (self.cost_amount is None) != (self.cost_unit is None):
             raise ValueError("Cost requires both amount and unit, or both unknown")
+        if self.provenance:
+            if (
+                self.provenance.scenario_id,
+                self.provenance.variant_id,
+                self.provenance.pair_id,
+            ) != (
+                self.scenario_id,
+                self.variant_id,
+                self.pair_id,
+            ):
+                raise ValueError(
+                    "Capture provenance does not match this scenario and representation"
+                )
+            if self.conditions.input_context is None:
+                raise ValueError(
+                    "Guided captures must record their input context, including unknown"
+                )
         return self
 
 
-def validate_observation(definition, observation):
+def validate_observation(definition, observation, *, protocol_id=None):
     definition = ProtocolDefinition.model_validate(definition)
     observation = ObservationInput.model_validate(observation)
     if observation.scenario_id not in {s.id for s in definition.scenarios}:
@@ -211,4 +270,12 @@ def validate_observation(definition, observation):
         and observation.conditions.mode != "internal_simulation"
     ):
         raise ValueError("Experiment metrics are internal simulation evidence")
-    return observation.model_dump(mode="json")
+    if observation.provenance and observation.provenance.protocol_id != protocol_id:
+        raise ValueError("Capture provenance does not match this frozen protocol")
+    payload = observation.model_dump(mode="json")
+    # Preserve exact historical request hashes when a legacy capture is replayed.
+    if observation.provenance is None:
+        payload.pop("provenance")
+    if observation.conditions.input_context is None:
+        payload["conditions"].pop("input_context")
+    return payload

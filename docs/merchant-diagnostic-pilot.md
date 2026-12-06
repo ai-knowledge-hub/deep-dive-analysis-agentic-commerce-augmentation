@@ -2,8 +2,8 @@
 
 Status: evaluation-plan
 Owner: product research
-Last verified: 2026-12-03
-Baseline: merged PR 173 at `5301d50`; public-source demonstration below.
+Last verified: 2026-12-04
+Baseline: merged PR 175 at `e3c449c`; public-source demonstration and observed comparison below.
 
 Validate whether a merchant will use and pay for an investigation of why an
 assistant cannot confidently consider or act on a product, followed by one
@@ -84,8 +84,57 @@ were missing or that Samsung needs this intervention:
 
 Both control and candidate must expose the same facts, uncertainties, policy
 links and product identity. Reordering text must not hide adverse conditions.
-No assistant comparison, confirmation trial or improvement estimate has yet run.
-An unchanged or worse result is a valid outcome.
+The first supplied-packet assistant comparison is recorded below. Independent
+confirmation and a calibrated improvement estimate have not run. An unchanged
+or worse result is a valid outcome.
+
+## First observed assistant comparison — 4 December 2026
+
+Merged-main smoke verified freeze, capture, exact replay, changed-replay rejection
+(409), reload, export and mobile width in an isolated database with mock identity.
+Production Clerk access and the full governed provider objective were not tested.
+The shell's provider-settings request returned 403 on loopback and favicon 404;
+the diagnostic requests succeeded. An accidental schedule backfill created six
+local simulations in the disposable smoke database, with no provider-charge
+records. A separate clean database was used for the comparison below.
+
+Six actual anonymous ChatGPT web responses were captured: current/candidate for
+each of three tasks, one fresh conversation per capture. Candidate/control order
+was alternated across tasks. The UI exposed only Default, not the underlying
+model. Each prompt supplied the same source notes and requested no browsing,
+purchase or modification. These are constrained chat observations, not organic
+discovery, platform ingestion or an autonomous shopping journey.
+
+| Buyer task | Observation across both representations |
+| --- | --- |
+| Daytime reflections | Qualified manufacturer evidence was retained; independent room-level fit remained unverified. |
+| London delivery by 18:00 GMT on 11 December | Neither response established seller, stock, total price or destination-specific delivery. |
+| Free mainland-UK change-of-mind collection | Both distinguished conditional Samsung collection charges from unknown alternative-seller terms; a qualifying offer was not established. |
+
+The report retained six completed captures and three pairs, with **0/3 scenarios
+having complete evidence across all five stages**. Source-page access remained
+unknown and next-step execution unobserved by design. Its decision was
+`collect_evidence`, with no supported improved-scenario count. This does not
+establish that the candidate helps, harms or has zero effect.
+
+Sources were retrieved on 4 December; the web tool reported a previous-day crawl
+for the product page and same-day crawls for the policies. A fresh rendered offer
+was not verified. Two responses displayed external retailer product cards absent
+from the supplied packet; these were not accepted as verified offers. One
+headline used "verified" terminology despite the supplied-note limitation, and
+its wording was retained for human review. Grading was Codex-assisted under a
+local mock operator, without independent human calibration. Per-capture cost
+remains unknown; the application made no provider API calls, created no agent or
+experiment runs in the clean pilot database, and promoted no beliefs.
+
+The practical follow-up is guided capture in the existing workspace: prefill the
+frozen scenario/context, retain the full prompt and response plus presentation
+provenance, and ask the operator to confirm findings. Six captures otherwise
+require repeated entry of conditions and five finding/reason fields. Before an
+actionability retest, obtain seller-specific offer and policy evidence; wording
+reordering cannot supply the missing stock, delivery or collection facts. This
+probe does not close the merchant-discovery, independent-confirmation or Phase 2
+human-usability gates and does not amend the roadmap.
 
 ## Measurement contract and implementation
 
@@ -146,6 +195,48 @@ For each scenario, record separate findings for access, factual representation,
 constraint fit, offer verification and the supported next step. Use supported,
 contradicted, unknown or unobserved, with a reason and source. These are diagnostic finding states, separate from workflow lifecycle states
 and from the existing ranking or belief scores.
+
+The guided capture has three steps: choose a frozen scenario/representation and
+trial, retain the actual prompt/response and conditions, then review the five
+findings and explicitly confirm them. Record why a prompt is unavailable rather
+than reconstructing it. Include relevant cards/citations in presentation notes;
+operator confirmation does not establish independent verification. Unassessed
+stages default to unobserved. Failed attempts retain only unobserved findings.
+After saving, **Capture the other representation** carries over test conditions,
+but clears the prompt, response, findings and review confirmation. Exact retries
+reuse the same immutable capture; changed evidence needs another trial ID.
+
+Drafts remain in component memory only. Save or discard before leaving or
+switching diagnostic versions, experiments or tenants. The report and text export
+retain full prompts, responses and presentation notes; review private information
+before sharing. Legacy captures explicitly report missing prompt/review provenance.
+The optional `diagnostic-capture.v1` provenance and input-context fields require
+no migration; omitted fields preserve historical request hashes. Deploy the API
+before the updated web app, because older APIs reject these new fields.
+
+Verification keeps three evidence classes separate: backend and governed-journey
+tests use fixture provider transports; browser capture checks use labelled
+authored examples; the six supplied-packet assistant responses below are actual
+external observations. None establishes live acceptance of our governed agents.
+That separate acceptance needs a fresh capped session, human creation/action
+reviews, real provider receipts and a reconciled terminal outcome.
+
+The 4 December governed acceptance reached one real GPT-6.1 Terra request after
+Clerk-backed creation, explicit operator membership, a fresh 5-credit enrollment
+and exact human action approval. Its response reported 0.005327 OpenRouter
+credits for 1,231 tokens, with `is_byok=false`. Admission of a subsequent request
+stopped on pending cumulative-counter reconciliation. The first action failed,
+its effect remains uncertain and no retrieval snapshot was committed. No paid
+request was replayed; action 2 was not prepared. This establishes live transport
+and a retained charge observation, not a completed diagnostic or sealed budget.
+New session-connected retrieval freezes now checkpoint each paid response with
+its charge observation. A later counter delay pauses the action; the operator
+can explicitly continue that exact checkpoint after reconciliation, reusing
+saved responses. This does not recover the older failed run, whose response
+text was not saved. See the recovery scope and rollout limits in
+[deployment](deployment.md#approval-and-governed-effect-migrations). Recovery
+tests use the real research/runtime and synthetic HTTP responses and counters;
+they are not additional live-provider acceptance.
 
 Retain scenario/version, product SKU, seller/offer when known, source version and
 retrieval time, surface/mode, market, relevant supplied context, available tools,
@@ -211,9 +302,10 @@ only establishes willingness to participate. Revise or stop if the findings do
 not inform a decision, existing tools resolve the problem adequately, evidence
 cannot be obtained, or delivery cost cannot support the proposed fee.
 
-Current state: an offline authored demonstration and capture/reporting slice
-are implemented; zero merchant conversations and fee unset. Real assistant
-control/candidate trials and independent confirmation remain unrun. Next, refresh
-the references, collect actual paired observations, and use the report in discovery. Full live operator acceptance and its 5–7-session
+Current state: an offline authored demonstration, capture/reporting slice and
+three actual supplied-packet assistant pairs are recorded; zero merchant
+conversations and fee unset. Independent confirmation and merchant outcomes
+remain unrun. Next, review the captures with a human, obtain a seller-specific
+case, usability-test guided capture and use the report in discovery. Full live operator acceptance and its 5–7-session
 [usability study](user-testing-plan.md) remain separate requirements. Harness
 evolution follows a trustworthy measurement loop; the roadmap stays unchanged.

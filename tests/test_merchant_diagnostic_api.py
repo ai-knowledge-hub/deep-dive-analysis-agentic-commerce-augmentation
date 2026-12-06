@@ -191,3 +191,37 @@ def test_membership_in_both_tenants_does_not_allow_cross_scope_experiment_reads(
     payload = {"client_id": "b", "experiment_id": api[1][2]["id"], "operation": "read"}
     body, headers = signed(payload)
     assert api[0].post("/diagnostics", content=body, headers=headers).status_code == 404
+
+
+def test_guided_route_preserves_review_and_provenance_without_exposing_credentials(api):
+    from tests.modules.test_guided_diagnostic_capture import guided
+
+    p = send(api, "freeze", definition=api[1][4]).json()["protocol"]
+    value = guided(api[1], p)
+    value["provenance"]["findings_confirmed"] = False
+    assert (
+        send(api, "observe", protocol_id=p["id"], observation=value).status_code == 422
+    )
+    assert (
+        not get_connection().execute("SELECT 1 FROM diagnostic_observations").fetchone()
+    )
+    value["provenance"]["findings_confirmed"] = True
+    saved = send(api, "observe", protocol_id=p["id"], observation=value)
+    assert saved.status_code == 200, saved.text
+    assert (
+        saved.json()["observation"]["observation"]["provenance"] == value["provenance"]
+    )
+    result = send(api, "read").json()
+    assert "Actual prompt:" in result["text"]
+    assert result["report"]["independent_confirmation"] == "unverified"
+    value["provenance"]["conversation_url"] = (
+        "https://user:route-test-secret@example.com/chat"
+    )
+    rejected = send(api, "observe", protocol_id=p["id"], observation=value)
+    assert rejected.status_code == 422 and "route-test-secret" not in rejected.text
+    assert (
+        get_connection()
+        .execute("SELECT count(*) FROM diagnostic_observations")
+        .fetchone()[0]
+        == 1
+    )

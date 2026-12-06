@@ -14,6 +14,12 @@ from application.services.agent_runtime.runtime.status import (
     record_operator_pause_condition,
 )
 from application.services.agent_runtime.registry import run_mode_supported
+from domain.workflow.provider_errors import ProviderCheckpointPending
+
+
+def normalized_run_status(run):
+    status = str(run.get("status") or "").strip().lower()
+    return "canceled" if status == "cancelled" else status
 
 
 def require_step_access(deps, run):
@@ -39,6 +45,10 @@ def require_step_access(deps, run):
 def start_run_control(service: Any, run_id: str) -> tuple[dict[str, Any], str | None]:
     run = service._require_run(run_id)
     service._assert_not_terminal(run, action="started")
+    if run.get("status") == "paused" and run.get("error") == str(
+        ProviderCheckpointPending()
+    ):
+        raise AgentRuntimeError("Continue the exact saved action from its checkpoint")
     run_mode = str(run.get("run_mode") or "plan_only").strip().lower()
     if not run_mode_supported(run_mode):
         raise AgentRuntimeError(f"Unsupported run_mode: {run_mode}")
@@ -80,7 +90,7 @@ def pause_run_control(service: Any, run_id: str) -> dict[str, Any]:
 
 def cancel_run_control(service: Any, run_id: str) -> dict[str, Any]:
     run = service._require_run(run_id)
-    if service._normalized_status(run) in {"canceled", "completed", "failed"}:
+    if normalized_run_status(run) in {"canceled", "completed", "failed"}:
         raise AgentRuntimeError("Run is already terminal")
     updated = service._transition_run(run, status="canceled", action="canceled")
     record_run_event(

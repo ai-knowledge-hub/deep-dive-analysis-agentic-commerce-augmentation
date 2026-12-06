@@ -5,6 +5,68 @@ from typing import Any, Dict, List, Optional
 
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.json import from_json, to_json
+from infrastructure.db.core.transactions import JoinedTransaction
+
+
+def commit_protocol(
+    *,
+    experiment_id,
+    client_id,
+    battery_id,
+    snapshot_version,
+    expected_queries,
+    payloads,
+    authorize=None,
+):
+    conn = get_connection()
+    transaction = JoinedTransaction(conn, "freeze_protocol")
+    try:
+        experiment = conn.execute(
+            "SELECT * FROM experiments WHERE id=? AND client_id=? AND battery_id=?",
+            (experiment_id, client_id, battery_id),
+        ).fetchone()
+        queries = [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT id,query_text FROM query_battery_queries WHERE battery_id=? AND enabled=1 ORDER BY created_at,rowid",
+                (battery_id,),
+            )
+        ]
+        if (
+            experiment is None
+            or experiment["protocol_snapshot_version"]
+            or queries != expected_queries
+            or [q for q, _ in payloads] != [q for q, _ in queries]
+            or conn.execute(
+                "SELECT 1 FROM experiment_retrieval_snapshots WHERE experiment_id=?",
+                (experiment_id,),
+            ).fetchone()
+        ):
+            raise ValueError("Retrieval definition changed or requires reconciliation")
+        if authorize:
+            authorize()
+        for query_id, retrieval in payloads:
+            conn.execute(
+                "INSERT INTO experiment_retrieval_snapshots (id,experiment_id,battery_id,query_id,snapshot_version,retrieval_json) VALUES (?,?,?,?,?,json(?))",
+                (
+                    str(uuid.uuid4()),
+                    experiment_id,
+                    battery_id,
+                    query_id,
+                    snapshot_version,
+                    to_json(retrieval),
+                ),
+            )
+        policy = from_json(experiment["competitor_policy_json"], default={})
+        policy["protocol"] = {"frozen": True, "snapshot_version": snapshot_version}
+        conn.execute(
+            "UPDATE experiments SET competitor_policy_json=json(?),protocol_snapshot_version=?,updated_at=datetime('now') WHERE id=? AND client_id=?",
+            (to_json(policy), snapshot_version, experiment_id, client_id),
+        )
+        transaction.commit()
+    except Exception:
+        transaction.rollback()
+        raise
 
 
 def create_snapshot(
@@ -151,6 +213,7 @@ def _row(row) -> Dict[str, Any]:
 
 
 __all__ = [
+    "commit_protocol",
     "create_snapshot",
     "get_snapshot",
     "get_snapshot_for_query",
