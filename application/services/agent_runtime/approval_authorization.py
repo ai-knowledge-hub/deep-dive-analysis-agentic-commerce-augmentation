@@ -6,7 +6,7 @@ import uuid
 import hashlib
 import json
 from dataclasses import dataclass, fields, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
 from application.ports.deps import AppDeps
@@ -44,6 +44,10 @@ from domain.workflow.approval_serialization import (
 
 
 GOVERNED_EFFECT_CLASSES = frozenset({"external_side_effect", "write_high_risk"})
+
+
+def _utcnow():
+    return datetime.now(timezone.utc)
 
 
 class ApprovalAuthorizationError(ValueError):
@@ -135,7 +139,7 @@ def validate_exact_action_approval(
             code="approval_not_active",
             mismatches=("status",),
         )
-    checked_at = _normalize_utc(now or datetime.now(timezone.utc))
+    checked_at = _normalize_utc(now or _utcnow())
     if checked_at >= envelope.binding.expires_at:
         raise ApprovalAuthorizationError(
             "approval expired before effect execution",
@@ -200,6 +204,58 @@ def validate_exact_action_approval(
     )
 
 
+def validate_original_checkpoint_approval(*, deps, run, action, spec, effect):
+    effect = dict(effect)
+    if "authorization_snapshot" not in effect:
+        effect["authorization_snapshot"] = json.loads(
+            effect["authorization_snapshot_json"]
+        )
+    original = _authorization_from_effect_start(deps=deps, execution=effect)
+    # Only callers with a native recovery proof/grant may renew time. Every
+    # other dimension (including history, revocation and registry) is rechecked.
+    return validate_exact_action_approval(
+        deps=deps,
+        run=run,
+        action=action,
+        spec=spec,
+        now=min(
+            _utcnow(),
+            original.binding.expires_at - timedelta(microseconds=1),
+        ),
+    )
+
+
+def validate_checkpoint_approval(*, deps, run, action, spec):
+    grant = deps.provider_usage.get_recovery_grant(
+        tenant_id=run["client_id"], workflow_id=run["id"]
+    )
+    if grant is None:
+        return validate_exact_action_approval(
+            deps=deps, run=run, action=action, spec=spec
+        )
+    effect = deps.approval_ledger.get_effect_execution_for_action(
+        tenant_id=run["client_id"], workflow_id=run["id"], action_id=action["id"]
+    )
+    if (
+        not effect
+        or any(
+            grant[k] != effect[k]
+            for k in (
+                "execution_id",
+                "authorization_snapshot_digest",
+                "authorization_source_digest",
+                "approval_envelope_digest",
+            )
+        )
+        or effect["status"] != "started"
+        or datetime.fromisoformat(grant["action_expires_at"]) <= _utcnow()
+    ):
+        raise ValueError("Recovery grant does not authorize this exact saved effect")
+    return validate_original_checkpoint_approval(
+        deps=deps, run=run, action=action, spec=spec, effect=effect
+    )
+
+
 def commit_pre_effect_authorization(
     *,
     deps: AppDeps,
@@ -212,7 +268,7 @@ def commit_pre_effect_authorization(
 ) -> ExactApprovalAuthorization | None:
     """Commit the exact approval use at the effect linearization point."""
 
-    checked_at = _normalize_utc(now or datetime.now(timezone.utc))
+    checked_at = _normalize_utc(now or _utcnow())
     authorization = validate_exact_action_approval(
         deps=deps,
         run=run,
@@ -339,7 +395,7 @@ def complete_authorized_effect(
         ) from exc
     outputs_hash = verified_receipt.outputs_hash
     execution_id = _require_identifier("execution_id", authorization.execution_id)
-    completed_at = _normalize_utc(now or datetime.now(timezone.utc))
+    completed_at = _normalize_utc(now or _utcnow())
     row = get_authoritative_approval(
         deps=deps,
         tenant_id=authorization.binding.tenant_id,
@@ -460,7 +516,7 @@ def mark_authorized_effect_uncertain(
 ) -> None:
     if authorization is None or authorization.execution_id is None:
         return
-    occurred_at = _normalize_utc(now or datetime.now(timezone.utc))
+    occurred_at = _normalize_utc(now or _utcnow())
     deps.approval_ledger.mark_effect_execution_uncertain(
         execution_id=authorization.execution_id,
         tenant_id=authorization.binding.tenant_id,

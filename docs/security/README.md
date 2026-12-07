@@ -103,6 +103,26 @@ paid evidence remain intact; the effect remains unresolved. See
 `tests/modules/test_checkpoint_review_regressions.py`. Broader control statuses
 are unchanged.
 
+Migration 069 adds an exact proposal/confirmation boundary for retrieval
+checkpoint reauthorization, using the same-origin provider BFF assertion bound
+to Clerk login, tenant, operation and complete request body. A fresh grant is
+an immutable overlay; expiry alone is renewable, while revoked/superseded
+approval, source/registry changes, missing paid receipts, leases and unrelated
+effects still block. Replacement keys retain the model, wait for the previous
+native key expiry, and receive only the unused credit allowance. Credentials
+remain RAM-only; client navigation preserves access, while logout, tenant
+switch, reload, idle and hard expiry retain revocation behavior. The original
+creation/approval/budget records are not rewritten and replacement keys cannot
+fund another scope. See `tests/modules/test_provider_reauthorization.py` and
+the browser navigation regression in `web/e2e/control-plane.spec.ts`.
+
+Research context exposes only scoped product identity, description and an
+explicit metadata allowlist; arbitrary catalog metadata stays out of prompts.
+New checkpoints verify the product context before requests and final snapshot
+commit. Catalog text remains supplied, untrusted data rather than authority or
+verified evidence. Legacy checkpoint prompts remain unchanged. See
+`tests/modules/test_contextual_research.py` for boundary and leakage probes.
+
 
 Phase 2.4a adds exact conversational approve/reject review for one pending action.
 Preparation cannot mutate authority. Explicit confirmation binds the action,

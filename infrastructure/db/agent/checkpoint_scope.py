@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 import hashlib
 import json
+from infrastructure.db.catalog.product_research_context import context_hash
 
 from domain.workflow.approval_execution import approval_execution_source_digest
 from domain.workflow.approval_serialization import (
@@ -10,6 +11,7 @@ from domain.workflow.approval_serialization import (
     approval_envelope_digest,
 )
 import infrastructure.db.agent.approval_persistence as approval_persistence
+import infrastructure.db.agent.provider_recovery_grants as recovery_grants
 
 
 def encoded(value):
@@ -29,7 +31,13 @@ def decoded(text, digest):
     return json.loads(text)
 
 
-def source_definition(conn, run):
+def product_context_hash(conn, run):
+    return context_hash(
+        conn, experiment_id=run["experiment_id"], client_id=run["client_id"]
+    )
+
+
+def source_definition(conn, run, *, include_product=False):
     experiment = conn.execute(
         "SELECT * FROM experiments WHERE id=? AND client_id=?",
         (run["experiment_id"], run["client_id"]),
@@ -49,7 +57,12 @@ def source_definition(conn, run):
         )
     ]
     # Includes disabled/query changes and experiment policy, not only the paid prefix.
-    return encoded({"experiment": dict(experiment), "queries": queries})[1]
+    definition = {"experiment": dict(experiment), "queries": queries}
+    if include_product:
+        # Pin exactly what the model receives. Internal catalog notes and
+        # bookkeeping timestamps do not change the paid request's context.
+        definition["product_context_hash"] = product_context_hash(conn, run)
+    return encoded(definition)[1]
 
 
 def require_scope(
@@ -61,6 +74,7 @@ def require_scope(
     execution_id,
     lock_token=None,
     paused=False,
+    review_only=False,
 ):
     scope = approval_persistence.runtime_scope_locked(
         conn, tenant_id=tenant_id, workflow_id=workflow_id, action_id=action_id
@@ -107,8 +121,16 @@ def require_scope(
     envelope = approval_envelope_from_payload(json.loads(approval["envelope_json"]))
     if approval_envelope_digest(envelope) != effect["approval_envelope_digest"]:
         raise ValueError("Checkpoint approval integrity failed")
-    if envelope.binding.expires_at <= datetime.now(timezone.utc):
-        raise ValueError("Checkpoint action approval expired")
+    if not review_only:
+        grant = recovery_grants.latest(
+            conn, tenant_id=tenant_id, workflow_id=workflow_id
+        )
+        if grant is not None:
+            recovery_grants.require_effect(
+                conn, tenant_id=tenant_id, workflow_id=workflow_id, effect=effect
+            )
+        elif envelope.binding.expires_at <= datetime.now(timezone.utc):
+            raise ValueError("Checkpoint action approval expired")
     if lock_token is not None and (
         run["lock_token"] != lock_token
         or not run["lock_expires_at"]
@@ -123,10 +145,18 @@ def require_scope(
     ).fetchone()
     if manifest:
         value = decoded(manifest["manifest_json"], manifest["manifest_hash"])
+        contract = value.get("contract")
+        if contract not in {
+            "provider-response-checkpoint.v1",
+            "provider-response-checkpoint.v2",
+        }:
+            raise ValueError("Checkpoint contract is unsupported")
         if value != {
-            "contract": "provider-response-checkpoint.v1",
+            "contract": contract,
             "authorization": effect["authorization_snapshot_digest"],
-            "definition": source_definition(conn, run),
+            "definition": source_definition(
+                conn, run, include_product=contract.endswith(".v2")
+            ),
         }:
             raise ValueError("Checkpoint experiment or authority changed")
     return run, action, effect, manifest

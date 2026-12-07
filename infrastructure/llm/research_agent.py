@@ -280,14 +280,23 @@ def run_research(
             tool_outputs.append({"name": name, "output": execution.output})
             tool_call_records.append(execution.call)
 
-    if failure is not None:
+    checkpoint = response_checkpoint()
+    empty_discovery = (
+        checkpoint is None or checkpoint.research_context_version >= 2
+    ) and research_domain.explicit_empty_products(response)
+    if failure is not None or empty_discovery:
         # A failed primary request cannot trigger a paid confidence request.
         confidence, detail = research_domain.estimate_confidence_heuristic(
             query=query, goals=goals, response=response, tool_outputs=tool_outputs
         )
         breakdown = {
             "heuristic": detail,
-            "llm": {"status": "skipped", "reason": "research_request_failed"},
+            "llm": {
+                "status": "skipped",
+                "reason": "no_product_candidates"
+                if empty_discovery
+                else "research_request_failed",
+            },
             "blended": confidence,
         }
     else:

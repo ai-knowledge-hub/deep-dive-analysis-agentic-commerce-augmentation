@@ -48,6 +48,17 @@ def declaration_credit_only(declaration):
     raise ValueError("Provider budget declaration policy is unsupported")
 
 
+def policy_credit_only(policy):
+    if policy.get("contract") == "provider-budget-recovery-policy.v1":
+        if all(
+            type(policy.get(k)) is type(v) and policy[k] == v
+            for k, v in CREDIT_ONLY_POLICY.items()
+        ):
+            return True
+        raise ValueError("Recovery budget policy is unsupported")
+    return declaration_credit_only(policy)
+
+
 def credit_ceiling(value):
     amount = charge_amount(value)
     if amount is None or Decimal(amount) <= 0:

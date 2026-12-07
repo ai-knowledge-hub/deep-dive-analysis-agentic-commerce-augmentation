@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import React, { useMemo } from "react";
 import type { AgentRun } from "../../lib/types";
 import { restoreWorkspaceMessages } from "../agent/operatorChatHistory";
@@ -33,19 +34,17 @@ export function OperatorWorkspace({ workspace, runs, userId }: {
       {history?.run ? <>
         <div className="workspace-run-progress"><span>Run status: {history.run.status}</span><button type="button" disabled={busy} onClick={() => void workspace.refresh()}>Refresh run progress</button>
           <small>Snapshot: {history.as_of ? new Date(history.as_of).toLocaleString() : "loaded from the server"}. Completion requires verified evidence.</small></div>
-        {history.run.error && <p role="alert">{history.run.error}</p>}
         <details className="workspace-creation-record"><summary>Run creation decision</summary><RunCreationDecision proposal={history.confirmed_proposal ?? null} receipt={workspace.receipt} busy={busy} onConfirm={() => void workspace.confirm()} /></details>
         {history.actions_has_more && <p>The action list is partial. Inspect Runs for older actions.</p>}
-        <SessionRunControls key={history.run.id} run={history.run} actions={history.actions} onRefresh={workspace.refresh} />
         <OperatorConsoleChat key={`${workspace.generation}:${history.session_id}`} run={history.run} actions={history.actions} events={history.events} userId={userId}
           selectedAction={null} nextRecommendedAction={{ action: null, guardrails: [], hint: "Ask about the next action" }} presentation="workspace" detailsTarget={evidenceTarget}
-          draftValue={workspace.draft} onDraftChange={workspace.setDraft} showCreationDecision={false} initialSessionId={history.session_id} initialMessages={messages} onCommandCommitted={workspace.refresh} />
+          draftValue={workspace.draft} onDraftChange={workspace.setDraft} showCreationDecision={false} initialSessionId={history.session_id} initialMessages={messages} executionControls={<SessionRunControls key={history.run.id} run={history.run} actions={history.actions} onRefresh={workspace.refresh} />} onCommandCommitted={workspace.refresh} />
       </> : <>
         {(history?.turns ?? []).map((turn) => <div className={`workspace-message workspace-message--${turn.speaker}`} key={turn.id}><small>{turn.speaker === "user" ? "You" : "Scout"}</small><p>{turn.content}</p></div>)}
         {reply?.state === "clarification" && <section className="workspace-review" aria-label="Choose experiment"><h2>Choose an experiment</h2>
           {(reply.candidates ?? []).map((candidate) => <button type="button" key={candidate.id} disabled={busy} onClick={() => void workspace.choose(candidate.id)}>{candidate.name}{candidate.product_name ? ` · ${candidate.product_name}` : ""}</button>)}
           {reply.has_more && <p>More experiments exist. Use the experiment control plane to locate the exact scope.</p>}
-          {!reply.candidates?.length && <p>No experiment is available in this tenant. <a href="/experiments">Set up an experiment</a> first.</p>}
+          {!reply.candidates?.length && <p>No experiment is available in this tenant. <Link href="/experiments">Set up an experiment</Link> first.</p>}
         </section>}
         <RunCreationDecision proposal={workspace.proposal} receipt={workspace.receipt} busy={busy} onConfirm={() => void workspace.confirm()} />
         <form className="workspace-composer" onSubmit={(event) => { event.preventDefault(); if (workspace.draft.trim()) void workspace.send(workspace.draft.trim()); }}>

@@ -46,6 +46,15 @@ def parse_confidence(raw: str) -> float | None:
     return max(0.0, min(1.0, value))
 
 
+def explicit_empty_products(response):
+    text = _extract_json_block(extract_text(response))
+    try:
+        value = json.loads(text) if text else None
+    except (TypeError, ValueError):
+        return False
+    return isinstance(value, dict) and value.get("products") == []
+
+
 def confidence_prompt(
     query: str, goals: List[str], summary: str, tool_summary: str
 ) -> str:

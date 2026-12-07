@@ -4,6 +4,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from infrastructure.db.core.connection import get_connection
+from infrastructure.db.catalog.product_research_context import context_hash
 from infrastructure.db.core.json import from_json, to_json
 from infrastructure.db.core.transactions import JoinedTransaction
 
@@ -17,10 +18,17 @@ def commit_protocol(
     expected_queries,
     payloads,
     authorize=None,
+    expected_research_context_hash=None,
 ):
     conn = get_connection()
     transaction = JoinedTransaction(conn, "freeze_protocol")
     try:
+        if (
+            expected_research_context_hash is not None
+            and context_hash(conn, experiment_id=experiment_id, client_id=client_id)
+            != expected_research_context_hash
+        ):
+            raise ValueError("Product research context changed before snapshot commit")
         experiment = conn.execute(
             "SELECT * FROM experiments WHERE id=? AND client_id=? AND battery_id=?",
             (experiment_id, client_id, battery_id),

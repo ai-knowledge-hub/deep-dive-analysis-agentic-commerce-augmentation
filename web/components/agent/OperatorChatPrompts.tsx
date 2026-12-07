@@ -45,7 +45,7 @@ export function OperatorChatPrompts({
       >
         Recommend next step
       </button>
-      <button
+      {hasNextAction && onJumpToNextAction && <button
         type="button"
         className="button button--ghost button--sm"
         onClick={() => {
@@ -55,7 +55,7 @@ export function OperatorChatPrompts({
         disabled={!hasNextAction}
       >
         Jump to next action
-      </button>
+      </button>}
     </div>
   );
 }

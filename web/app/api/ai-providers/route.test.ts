@@ -30,6 +30,17 @@ it.each(["state", "heartbeat", "disconnect"])("binds %s to Clerk login, tenant a
   expect(signature).toBe(createHmac("sha256", secret).update(encoded, "ascii").digest("hex"));
   expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
 });
+it("binds recovery confirmation to its exact proposal and rejects added authority", async () => {
+  const body = { operation: "confirm_reauthorization", client_id: "tenant", run_id: "saved-run", action_id: "action", proposal_id: "proposal", proposal_digest: "digest" };
+  expect((await POST(request(body))).status).toBe(200);
+  const init = vi.mocked(fetch).mock.calls[0][1];
+  expect(JSON.parse(String(init?.body))).toEqual({ operation: body.operation, run_id: body.run_id, action_id: body.action_id, proposal_id: body.proposal_id, proposal_digest: body.proposal_digest });
+  const [encoded] = new Headers(init?.headers).get("x-provider-session-assertion")!.split(".");
+  expect(JSON.parse(Buffer.from(encoded, "base64url").toString()).body_hash).toBe(createHash("sha256").update(String(init?.body)).digest("hex"));
+  vi.mocked(fetch).mockClear();
+  expect((await POST(request({ ...body, approval_authorized: true }))).status).toBe(400);
+  expect(fetch).not.toHaveBeenCalled();
+});
 it("rejects cross-origin requests, injected credentials and missing session identity before upstream", async () => {
   expect((await POST(request({ operation: "state", client_id: "tenant" }, "https://evil.example"))).status).toBe(403);
   expect((await POST(request({ operation: "select", client_id: "tenant", model: "model", api_key: "private-key" }))).status).toBe(400);

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import React from "react";
 import type { CreationProposal, WorkspaceHistory } from "../../lib/workspace";
 import { workspaceActionLabel } from "../../lib/workspaceDisplay";
@@ -18,6 +19,6 @@ export function WorkspaceDetails({ history, proposal = null }: { history: Worksp
     <ol className="workspace-plan">{history.actions.map((action) => <li key={action.id}><strong>{action.sequence}. {workspaceActionLabel(action.capability_name)}</strong><small>{action.status}</small><details><summary>Action record</summary><code>{action.id}</code></details></li>)}</ol>
     {history.actions_has_more && <p>The action list is partial. Inspect Runs for older actions.</p>}
     {history.receipt && <details><summary>Creation receipt</summary><code className="workspace-digest">{history.receipt.receipt_digest}</code></details>}
-    <nav className="workspace-record-links"><a href={`/runs?run_id=${encodeURIComponent(history.run.id)}`}>Inspect run</a><a href={`/interventions?run_id=${encodeURIComponent(history.run.id)}`}>Review interventions</a></nav>
+    <nav className="workspace-record-links"><Link href={`/runs?run_id=${encodeURIComponent(history.run.id)}`}>Inspect run</Link><Link href={`/interventions?run_id=${encodeURIComponent(history.run.id)}`}>Review interventions</Link></nav>
   </section>;
 }

@@ -81,6 +81,10 @@ describe("live workspace combined behavior", () => {
     await user.click(await screen.findByRole("button", { name: /Review action 1/ }));
     expect(send).toHaveBeenCalledWith("run", "Approve action action-1", "session", expect.any(Object), expect.any(AbortSignal));
     expect(await screen.findByRole("button", { name: "Confirm approve" })).toBeInTheDocument();
+    const approval = screen.getByRole("region", { name: "Next step" });
+    expect(screen.getAllByText(answer.answer).at(-1)!.compareDocumentPosition(approval) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(approval).getByRole("button", { name: "Confirm approve" })).toHaveClass("button--primary");
+    expect(screen.getAllByRole("button", { name: "Confirm approve" })).toHaveLength(1);
     expect(screen.getByText(/experiment_id/)).toHaveTextContent("exp-1");
     expect(confirm).not.toHaveBeenCalled();
     confirm.mockRejectedValueOnce(new Error("Scope changed; request a fresh review"));

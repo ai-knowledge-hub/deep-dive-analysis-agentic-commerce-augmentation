@@ -32,6 +32,9 @@ from application.services.agent_runtime.runtime.payloads import hash_payload
 from application.services.agent_runtime.runtime.provider_usage import (
     observe_authorized_requests,
 )
+from application.services.agent_runtime.approval_authorization import (
+    validate_checkpoint_approval,
+)
 
 
 @dataclass
@@ -56,7 +59,12 @@ def prepare_authorized_inputs(*, deps, run, action, spec, policy, state):
         raise AgentRuntimeError(str(exc)) from exc
     action_inputs = dict(action.get("inputs") or {})
     policy.validate_action_preflight(run=run, action=action, spec=spec)
-    state.authorization = validate_exact_action_approval(
+    validator = (
+        validate_checkpoint_approval
+        if state.resume_execution_id is not None
+        else validate_exact_action_approval
+    )
+    state.authorization = validator(
         deps=deps,
         run=run,
         action=action,
@@ -93,7 +101,7 @@ def execute_with_exact_authorization(
 ) -> Dict[str, Any]:
     state.phase = "pre_effect"
     if state.resume_execution_id is not None:
-        current = validate_exact_action_approval(
+        current = validate_checkpoint_approval(
             deps=deps, run=run, action=action, spec=spec
         )
         if current is None:

@@ -405,7 +405,19 @@ def test_session_runtime_uses_pinned_credentials_and_keeps_receipts(
     monkeypatch.setattr("shared.llm.clients.openrouter.requests.post", post)
 
     def capability(**kw):
-        cached.generate("private prompt")
+        from domain.commerce.research_context import product_research_context
+        from shared.llm.response_checkpoint import response_checkpoint
+
+        product = deps.clients.get_product_for_client(
+            client_id=run["client_id"],
+            product_id=deps.experiments.get_experiment(
+                run["experiment_id"], client_id=run["client_id"]
+            )["product_id"],
+        )
+        context = product_research_context(product)
+        # The test capability commits the same context as the real runner.
+        response_checkpoint().pin_research_context(context)
+        cached.generate(context)
         return {"snapshot_version": 1, "status": "frozen"}
 
     monkeypatch.setattr(

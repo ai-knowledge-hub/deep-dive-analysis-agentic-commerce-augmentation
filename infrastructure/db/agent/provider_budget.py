@@ -10,6 +10,7 @@ from domain.workflow.provider_budget import (
     credit_ceiling,
     declaration_credit_only,
     instant,
+    policy_credit_only,
     require_key,
     validate_snapshot,
     verify_charges,
@@ -17,6 +18,7 @@ from domain.workflow.provider_budget import (
 from domain.workflow.provider_usage import summarize_charges, validate_observation
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
+import infrastructure.db.agent.provider_recovery_grants as recovery_grants
 
 MAX_BUDGET_REQUESTS = 1000
 
@@ -145,8 +147,8 @@ def require_unenrolled_key(*, credential_fingerprint):
     if (
         get_connection()
         .execute(
-            "SELECT 1 FROM provider_budget_declarations WHERE credential_fingerprint=?",
-            (credential_fingerprint,),
+            "SELECT 1 FROM provider_budget_declarations WHERE credential_fingerprint=? UNION ALL SELECT 1 FROM provider_recovery_grants WHERE credential_fingerprint=?",
+            (credential_fingerprint, credential_fingerprint),
         )
         .fetchone()
     ):
@@ -158,7 +160,11 @@ def get_policy(*, tenant_id, workflow_id, credential_fingerprint):
     if declaration is None:
         require_unenrolled_key(credential_fingerprint=credential_fingerprint)
     if declaration is not None:
-        if declaration["credential_fingerprint"] != credential_fingerprint:
+        grant = recovery_grants.latest(
+            get_connection(), tenant_id=tenant_id, workflow_id=workflow_id
+        )
+        expected = grant["binding"] if grant else declaration
+        if expected["credential_fingerprint"] != credential_fingerprint:
             raise ValueError(
                 "Provider credential does not match the predeclared budget"
             )
@@ -171,7 +177,42 @@ def get_policy(*, tenant_id, workflow_id, credential_fingerprint):
             .fetchone()
         ):
             raise ValueError("Provider budget evidence is sealed")
+        if grant:
+            return {
+                "contract": "provider-budget-recovery-policy.v1",
+                **CREDIT_ONLY_POLICY,
+                "tenant_id": tenant_id,
+                "workflow_id": workflow_id,
+                "credential_fingerprint": credential_fingerprint,
+                "ceiling": grant["binding"]["ceiling"],
+                "original_ceiling": declaration["ceiling"],
+                "grant_id": grant["grant_id"],
+            }
     return declaration
+
+
+def verify_policy_usage(conn, *, policy, snapshot):
+    """Reconcile each key's native counter and retain the original aggregate cap."""
+    scope = {k: policy[k] for k in ("tenant_id", "workflow_id")}
+    usage = _recorded_usage(conn, **scope)
+    recovered = policy["contract"] == "provider-budget-recovery-policy.v1"
+    if usage["total_request_count"]:
+        verify_charges(
+            usage,
+            ceiling=policy.get("original_ceiling", policy["ceiling"]),
+            provider_usage=usage["observed_charge"] if recovered else snapshot["usage"],
+        )
+    if recovered:
+        usage = _recorded_usage(
+            conn, **scope, credential_fingerprint=policy["credential_fingerprint"]
+        )
+        if usage["total_request_count"]:
+            verify_charges(
+                usage, ceiling=policy["ceiling"], provider_usage=snapshot["usage"]
+            )
+    if not usage["total_request_count"] and snapshot["usage"] != "0":
+        raise ValueError("Provider key has unaccounted usage before the first request")
+    return usage
 
 
 def prepare_request(
@@ -194,17 +235,12 @@ def prepare_request(
         snapshot,
         ceiling=declaration["ceiling"],
         dispatch=True,
-        credit_only=declaration_credit_only(declaration),
+        credit_only=policy_credit_only(declaration),
     )
+    verify_policy_usage(conn, policy=declaration, snapshot=snapshot)
     prior = _recorded_usage(conn, tenant_id=tenant_id, workflow_id=workflow_id)
     if prior["total_request_count"] >= MAX_BUDGET_REQUESTS:
         raise ValueError("Provider budget bounded request limit has been reached")
-    if prior["total_request_count"]:
-        verify_charges(
-            prior, ceiling=declaration["ceiling"], provider_usage=snapshot["usage"]
-        )
-    elif snapshot["usage"] != "0":
-        raise ValueError("Provider key has unaccounted usage before the first request")
     observation_id = str(uuid.uuid4())
     payload, digest = _encoded(snapshot)
     conn.execute(
@@ -225,13 +261,20 @@ def prepare_request(
     return observation_id
 
 
-def _recorded_usage(conn, *, tenant_id, workflow_id):
+def _recorded_usage(conn, *, tenant_id, workflow_id, credential_fingerprint=None):
     records = conn.execute(
         """SELECT request.*, observation.observation_json, observation.observation_hash
            FROM provider_usage_requests request
            LEFT JOIN provider_usage_observations observation ON observation.call_id=request.call_id
-           WHERE request.tenant_id=? AND request.workflow_id=? ORDER BY request.call_id LIMIT ?""",
-        (tenant_id, workflow_id, MAX_BUDGET_REQUESTS + 1),
+           WHERE request.tenant_id=? AND request.workflow_id=?
+           AND (? IS NULL OR request.credential_fingerprint=?) ORDER BY request.call_id LIMIT ?""",
+        (
+            tenant_id,
+            workflow_id,
+            credential_fingerprint,
+            credential_fingerprint,
+            MAX_BUDGET_REQUESTS + 1,
+        ),
     ).fetchall()
     if len(records) > MAX_BUDGET_REQUESTS:
         raise ValueError("Provider budget evidence exceeds its bounded audit limit")
@@ -289,6 +332,12 @@ def _verify_membership(conn, declaration, usage):
 def seal_budget(*, tenant_id, workflow_id, snapshot):
     conn, transaction = _transaction()
     try:
+        if recovery_grants.latest(
+            conn, tenant_id=tenant_id, workflow_id=workflow_id, active=False
+        ):
+            raise ValueError(
+                "Recovered runs retain per-request billing evidence; a single key counter cannot seal a multi-session budget"
+            )
         declaration = get_declaration(tenant_id=tenant_id, workflow_id=workflow_id)
         if declaration is None:
             raise ValueError("A pre-execution provider budget declaration is required")
