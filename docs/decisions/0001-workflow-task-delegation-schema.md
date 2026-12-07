@@ -1067,6 +1067,19 @@ The ledger remains evidence of instrumented charges, not a reservation kernel
 or proof of the lost key's final counter; multi-session runs cannot seal the
 existing single-key outcome. See [deployment and recovery limits](../deployment.md#approval-and-governed-effect-migrations).
 
+Provider connection retention is separate from action authority. An explicitly
+selected `until_expiry` demo connection remains in one API process's RAM until
+its original provider/one-hour deadline or authenticated disconnect; browser
+detachment, reload and unknown status do not erase it. It remains scoped to the
+same tenant, human and Clerk login, and grants neither scheduling nor execution
+permission. Every paid request retains the existing approval, effect, lease,
+model and budget checks. Session execution additionally requires the provider
+handler's verified connection owner before any lease or checkpoint consumption;
+compatibility routes and workers cannot supply that authority. Omitted retention
+preserves legacy unload/idle erasure;
+no existing run, approval, declaration or checkpoint is rewritten. Process
+restart loses access under both policies, while paid evidence remains durable.
+
 
 ## Phase 2.4a conversational exact action review
 

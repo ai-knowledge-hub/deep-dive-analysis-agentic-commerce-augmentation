@@ -30,6 +30,21 @@ it.each(["state", "heartbeat", "disconnect"])("binds %s to Clerk login, tenant a
   expect(signature).toBe(createHmac("sha256", secret).update(encoded, "ascii").digest("hex"));
   expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
 });
+it("binds the explicit retention choice while accepting legacy begin requests", async () => {
+  vi.mocked(fetch).mockImplementation(async () => new Response('{"connected":false}'));
+  for (const extra of [{}, { retention: "until_expiry" }]) {
+    expect((await POST(request({ operation: "begin", client_id: "tenant", ceiling: "5", ...extra }))).status).toBe(200);
+    const init = vi.mocked(fetch).mock.calls.at(-1)![1];
+    expect(JSON.parse(String(init?.body))).toEqual({ operation: "begin", ceiling: "5", ...extra });
+    const [encoded] = new Headers(init?.headers).get("x-provider-session-assertion")!.split(".");
+    expect(JSON.parse(Buffer.from(encoded, "base64url").toString()).body_hash).toBe(createHash("sha256").update(String(init?.body)).digest("hex"));
+  }
+  vi.mocked(fetch).mockClear();
+  for (const body of [{ operation: "begin", ceiling: "5", retention: "forever" }, { operation: "state", retention: "until_expiry" }]) {
+    expect((await POST(request({ client_id: "tenant", ...body }))).status).toBe(400);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
 it("binds recovery confirmation to its exact proposal and rejects added authority", async () => {
   const body = { operation: "confirm_reauthorization", client_id: "tenant", run_id: "saved-run", action_id: "action", proposal_id: "proposal", proposal_digest: "digest" };
   expect((await POST(request(body))).status).toBe(200);

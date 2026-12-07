@@ -9,7 +9,10 @@ from application.services.agent_runtime.runtime.errors import (
     AgentRuntimeError,
     PlanOnlyModeError,
 )
-from application.services.provider_connections import require_run_provider
+from application.services.provider_connections import (
+    require_run_provider,
+    run_provider_binding,
+)
 from application.services.agent_runtime.runtime.status import (
     record_operator_pause_condition,
 )
@@ -22,7 +25,29 @@ def normalized_run_status(run):
     return "canceled" if status == "cancelled" else status
 
 
-def require_step_access(deps, run):
+def require_connection_owner(deps, run, owner):
+    """Compatibility callers cannot turn a retained credential into authority."""
+    try:
+        binding = run_provider_binding(deps, run)
+        if binding is not None and (
+            owner is None
+            or owner[:2] != (run["client_id"], run["principal_id"])
+            or deps.session_providers.state(owner=owner).get("connection_id")
+            != binding["connection_id"]
+        ):
+            raise ValueError(
+                "Session-connected runs require the authenticated provider endpoint "
+                "and its connection-owning sign-in"
+            )
+    except ValueError as error:
+        raise AgentRuntimeError(str(error)) from None
+
+
+def require_step_access(deps, run, provider_owner=None, checkpoint_digest=None):
+    # A continuation skips ordinary paused-status checks, never login ownership.
+    require_connection_owner(deps, run, provider_owner)
+    if checkpoint_digest is not None:
+        return
     mode = str(run.get("run_mode") or "plan_only").strip().lower()
     if not run_mode_supported(mode):
         raise AgentRuntimeError(f"Unsupported run_mode: {mode}")

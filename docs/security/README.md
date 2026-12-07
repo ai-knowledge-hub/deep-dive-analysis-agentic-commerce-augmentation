@@ -110,8 +110,17 @@ an immutable overlay; expiry alone is renewable, while revoked/superseded
 approval, source/registry changes, missing paid receipts, leases and unrelated
 effects still block. Replacement keys retain the model, wait for the previous
 native key expiry, and receive only the unused credit allowance. Credentials
-remain RAM-only; client navigation preserves access, while logout, tenant
-switch, reload, idle and hard expiry retain revocation behavior. The original
+remain RAM-only. Explicit time-bounded connections survive UI detachment until
+their unchanged provider/one-hour deadline or authenticated disconnect. Tenant
+switch and logout clear local access; current human/tenant/Clerk-session checks
+still prevent another scope from reading or spending the retained credential.
+The runtime requires the signed provider handler's verified connection owner
+before leasing or continuing any session-connected run, closing compatibility
+step/command/tick and scheduler bypasses without trusting body identity fields.
+Legacy connections retain unload/idle revocation. Status failures are unknown
+access, not revocation; stale replies cannot undo an explicit disconnect.
+`tests/modules/test_time_bounded_provider_connections.py` covers lifetime,
+ownership, native expiry, saved-response reuse and budget denial. The original
 creation/approval/budget records are not rewritten and replacement keys cannot
 fund another scope. See `tests/modules/test_provider_reauthorization.py` and
 the browser navigation regression in `web/e2e/control-plane.spec.ts`.

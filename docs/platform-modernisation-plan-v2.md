@@ -713,8 +713,10 @@ still required. SEC-16 and the Phase 3 reservation kernel remain planned.
 Home now supports an OpenRouter OAuth PKCE session connection and user-filtered
 text model picker under AI providers. API RAM owns credentials; neither the
 browser, Next BFF nor durable app records receive them. Clerk user, tenant and
-login session scope the connection. A hard expiry, visibility lease and explicit
-revocation discard access. New plans pin the selected connection/model/ceiling
+login session scope the connection. Explicit `until_expiry` connections retain
+the key in RAM until the earlier provider/one-hour deadline or authenticated
+disconnect, independent of browser visibility or reload. Omitted retention
+keeps the original visibility/unload policy. New plans pin the selected connection/model/ceiling
 in the immutable creation decision and enroll a native credit-only budget.
 Execution checks the binding before claim and each paid call, retains exact
 approval/effect/lease gates, and never falls back to a platform key. Another

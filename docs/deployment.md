@@ -44,11 +44,34 @@ The defaults remain false for compatibility. Run a single API process: the RAM
 connection is deliberately unavailable to another worker or replica. Session
 runs execute approved steps through the authenticated API in that process.
 
-Connections have a one-hour hard lifetime and a two-minute visibility heartbeat
-lease. Disconnect, sign-out, tenant switch and page unload request erasure;
-missed unload notifications expire by the lease. Reloading loses the connection.
-Restarting the API loses every credential; old run history remains, but another
-key cannot replace its immutable binding. A fresh connection/run is needed.
+New connections explicitly request `retention=until_expiry` after showing the
+memory-retention notice. The API retains that separate key only in RAM until
+the earlier of its provider expiry and the one-hour application deadline, or
+authenticated **Disconnect OpenRouter**. Activity never extends that deadline.
+Navigation, page unload, reload and review pauses detach the UI without erasing
+the key. The same Clerk login, human and tenant can restore its public metadata
+with `state`; changing tenant or signing out removes access from the view without
+granting the next scope access. A new Clerk login cannot adopt the connection.
+Temporary status failures stop UI execution controls and offer a read-only retry;
+they never revoke the key or automatically issue another key, approval or model
+request. A second connection cannot silently replace retained access.
+Only the authenticated provider endpoint supplies the verified connection owner
+to runtime execution. Compatibility step/command/tick routes and background
+workers cannot execute session-connected runs; rejection precedes the run lease,
+action claim and checkpoint consumption. Platform-credential runs keep their
+existing compatibility execution paths.
+Background selection excludes session-connected runs before its oldest-first
+limit, so they cannot starve platform runs. The tick endpoint's admin check
+uses the same candidate filter.
+
+Requests omitting retention keep the legacy `page_session` policy: a two-minute
+visibility lease and exact unload revocation. Old `forget` beacons cannot erase
+an `until_expiry` connection, which exposes no unload-revocation token. Deploy
+the backend before the web update; older APIs reject the explicit new choice.
+No credential storage or database migration is added. Restarting the API still
+loses every credential; saved run history and paid responses remain. Another
+key cannot replace a run's immutable binding without the checkpoint recovery
+decision described below.
 Disconnect does not revoke the provider's key; users can revoke it in OpenRouter.
 Calls recheck session access immediately before dispatch; already dispatched
 requests may finish and retain their usage/effect receipts. RAM-only means no
@@ -212,11 +235,11 @@ refund or sealed budget outcome. Ordinary in-flight cancellation guards remain.
 
 Unknown charges, missing or corrupt responses, changed inputs or authority and
 terminal runs block continuation. A SQLite checkpoint survives reopening
-storage; session credentials remain process-local and disappear on backend
-restart, logout, tenant switch, reload or disconnection. Ordinary in-app links
-use client navigation and preserve the root provider context and visibility
-lease. Closing the page and the existing two-minute idle/hard-expiry boundaries
-still discard access.
+storage. Explicit time-bounded credentials survive UI detachment within the
+same login scope until their fixed expiry or disconnect; legacy connections
+retain their original unload/idle erasure policy. All credentials remain
+process-local and disappear on API restart. Neither restoring connection status
+nor retaining a key renews action authority or resets an enrolled budget.
 
 **Governed session recovery requires migration 069 and matching writers.**
 Back up and rehearse the migration with execution quiesced, deploy the backend,

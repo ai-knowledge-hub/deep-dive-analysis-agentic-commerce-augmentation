@@ -531,6 +531,7 @@ def list_runnable_agent_runs(
     *,
     client_id: str,
     limit: int = 20,
+    exclude_session_runs: bool = False,
 ) -> List[Dict[str, Any]]:
     ensure_client(client_id)
     rows = (
@@ -542,6 +543,7 @@ def list_runnable_agent_runs(
             WHERE client_id = ?
               AND run_mode = 'auto_execute_safe'
               AND status IN ('planned', 'running')
+              AND (? = 0 OR json_extract(objective_json, '$.provider_connection') IS NULL)
               AND (
                   lock_token IS NULL
                   OR lock_expires_at IS NULL
@@ -552,7 +554,7 @@ def list_runnable_agent_runs(
               updated_at ASC
             LIMIT ?
             """,
-            (client_id, limit),
+            (client_id, int(exclude_session_runs), limit),
         )
         .fetchall()
     )

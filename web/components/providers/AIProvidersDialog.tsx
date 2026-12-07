@@ -17,9 +17,14 @@ export function AIProvidersDialog({ open, onClose }: { open: boolean; onClose: (
     <p>Connect your account and choose a model for new demo runs or saved-action recovery. Existing runs keep their reviewed provider and model; replacement access requires a separate recovery decision.</p>
     <section className="provider-connection"><div className="provider-heading"><h2>OpenRouter</h2><span>{session?.connected ? "Connected for this session" : "Not connected"}</span></div>
       <p>You pay OpenRouter directly for model usage. Connecting and listing models runs no inference.</p>
-      {!session?.connected ? <form action="/api/ai-providers" method="post" onSubmit={(event) => { event.preventDefault(); void providers?.connect(ceiling); }}>
+      {providers?.statusUnavailable ? <>
+        <p role="status">Connection status could not be checked. Paid work is stopped; checking again will not create a key or run a model.</p>
+        <button type="button" className="provider-primary" disabled={providers.busy} onClick={() => void providers.refresh?.()}>Retry connection status</button>
+        {session?.connection_id && <button type="button" disabled={providers.busy} onClick={() => void providers.disconnect()}>Disconnect OpenRouter</button>}
+      </> : !session?.connected ? <form action="/api/ai-providers" method="post" onSubmit={(event) => { event.preventDefault(); void providers?.connect(ceiling); }}>
         <label htmlFor={limitId}>Key credit limit</label><input id={limitId} name="ceiling" type="number" min="0.01" max="100" step="0.01" required value={ceiling} onChange={(event) => setCeiling(event.target.value)} />
         <small>OpenRouter will ask you to authorize a separate demo key, with a suggested one-hour expiry. A finite non-resetting limit is required.</small>
+        <p className="provider-memory-note">By connecting, you allow our API server to hold this separate demo key in memory until the displayed expiry or explicit disconnect. Navigation, closing and reloading the page do not disconnect it. Each action still needs approval.</p>
         <button type="submit" className="provider-primary" disabled={!providers || providers.busy}>{providers?.busy ? "Connecting…" : "Connect OpenRouter"}</button>
       </form> : <>
         <dl><dt>Credit ceiling</dt><dd>{session.ceiling} OpenRouter credits</dd><dt>Connection ends by</dt><dd>{session.expires_at ? new Date(session.expires_at).toLocaleTimeString() : "—"}</dd></dl>
@@ -36,7 +41,7 @@ export function AIProvidersDialog({ open, onClose }: { open: boolean; onClose: (
         <button type="button" disabled={providers?.busy} onClick={() => void providers?.disconnect()}>Disconnect OpenRouter</button>
       </>}
     </section>
-    <p className="provider-memory-note">Credentials stay in server memory, never in browser storage or app files. In-app navigation keeps the connection. Closing or reloading this page disconnects; two minutes without a visible active tab also expires access. New paid calls stop; requests already sent may finish. Saved paid responses survive disconnection; continuing them requires an eligible session and explicit recovery authorization.</p>
+    <p className="provider-memory-note">Credentials stay in server memory, never in browser storage or app files. {session?.connected && session.retention !== "until_expiry" ? "This older connection keeps its original page-session policy: page unload or two minutes without a visible tab disconnects it." : "The connection survives review pauses and page reloads in the same sign-in. Its fixed expiry is never extended by activity."} Signing out or switching tenant removes access from this view. A new sign-in or API restart requires a new connection. Disconnect or expiry stops new paid calls; requests already sent may finish. Saved paid responses remain available.</p>
     <p className="provider-memory-note">Disconnect forgets our copy. You can revoke the separate demo key in your <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter key settings</a>. External provider invoices are outside the credit-only budget.</p>
     {providers?.error && <p role="alert">{providers.error}</p>}
   </dialog>;

@@ -57,6 +57,73 @@ it("clears stale model access on tenant change and disconnects explicitly", asyn
   expect(screen.getByLabelText("Key credit limit")).toHaveValue(5);
 });
 
+it("retains a time-bounded connection on pagehide and restores it after remount without browser storage", async () => {
+  const retained = { ...session, retention: "until_expiry", expires_at: "2099-01-01T00:00:00Z" };
+  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(retained)));
+  const saved = vi.spyOn(Storage.prototype, "setItem");
+  const first = render(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
+  await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("provider/first"));
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  first.unmount();
+  expect(navigator.sendBeacon).not.toHaveBeenCalled();
+  render(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
+  await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("provider/first"));
+  expect(saved).not.toHaveBeenCalled();
+  expect(vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).operation)).toEqual(["state", "state"]);
+});
+
+it("treats a failed status check as unknown access and recovers the same connection without OAuth or inference", async () => {
+  let outage = false;
+  const operations: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const operation = JSON.parse(String(init?.body)).operation; operations.push(operation);
+    if (outage) throw new TypeError("Network unavailable");
+    return new Response(JSON.stringify({ ...session, retention: "until_expiry" }));
+  });
+  render(<AIProvidersProvider><Fixture /><SessionRunControls run={run} actions={[{ id: "action", status: "approved" } as AgentAction]} onRefresh={async () => {}} /></AIProvidersProvider>);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Run next approved step" })).toBeEnabled());
+  outage = true;
+  act(() => window.dispatchEvent(new Event("pageshow")));
+  await screen.findByText(/Connection status could not be checked/);
+  expect(screen.getByRole("button", { name: "Run next approved step" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Connect OpenRouter" })).not.toBeInTheDocument();
+  expect(navigator.sendBeacon).not.toHaveBeenCalled();
+  outage = false;
+  fireEvent.click(screen.getAllByRole("button", { name: "Retry connection status" })[0]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Run next approved step" })).toBeEnabled());
+  expect(operations).not.toContain("begin"); expect(operations).not.toContain("step");
+});
+
+it("does not let a delayed status reply undo an explicit disconnect", async () => {
+  let release!: (value: Response) => void;
+  let reads = 0;
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const operation = JSON.parse(String(init?.body)).operation;
+    if (operation === "disconnect") return new Response('{"connected":false}');
+    if (++reads > 1) return new Promise<Response>((resolve) => { release = resolve; });
+    return new Response(JSON.stringify({ ...session, retention: "until_expiry" }));
+  });
+  render(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
+  await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("provider/first"));
+  act(() => window.dispatchEvent(new Event("pageshow")));
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect OpenRouter" }));
+  await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("disconnected"));
+  await act(async () => release(new Response(JSON.stringify({ ...session, retention: "until_expiry" }))));
+  expect(screen.getByTestId("model")).toHaveTextContent("disconnected");
+});
+
+it("requests the time-bounded policy only after showing its retention notice", async () => {
+  vi.mocked(fetch).mockResolvedValue(new Response('{"connected":false}'));
+  const location = { replace: vi.fn() };
+  vi.spyOn(window, "open").mockReturnValue({ location, close: vi.fn(), closed: false } as unknown as Window);
+  render(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
+  await screen.findByText(/By connecting, you allow our API server/);
+  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ authorization_url: "https://openrouter.ai/auth?limit=5" })));
+  fireEvent.click(screen.getByRole("button", { name: "Connect OpenRouter" }));
+  await waitFor(() => expect(location.replace).toHaveBeenCalled());
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body))).toEqual({ client_id: "tenant", operation: "begin", ceiling: "5", retention: "until_expiry" });
+});
+
 const run: AgentRun = { id: "reviewed-run", client_id: "tenant", status: "planned", objective: { provider_connection: { connection_id: "opaque-reference", model: "provider/first" } } };
 it("reviews remaining budget and confirms recovery without executing the paid action", async () => {
   const refresh = vi.fn().mockResolvedValue(undefined), operations: Record<string, string>[] = [];
