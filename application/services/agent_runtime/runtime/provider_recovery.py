@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from application.services.agent_runtime.approval_authorization import (
-    validate_exact_action_approval,
+    validate_checkpoint_approval,
 )
 from application.services.agent_runtime.registry import get_capability_spec
 from application.services.agent_runtime.policy import PolicyEnforcer
@@ -54,7 +54,7 @@ def continue_checkpoint(
             or spec.name != "freeze_retrieval_protocol"
         ):
             raise ValueError("Unsupported checkpoint continuation mode")
-        authorization = validate_exact_action_approval(
+        authorization = validate_checkpoint_approval(
             deps=deps, run=current, action=action, spec=spec
         )
         if authorization is None:

@@ -37,7 +37,7 @@ def validate_reviewed_connection(deps, *, tenant_id, principal_id, binding):
     return binding
 
 
-def run_provider_binding(deps, run):
+def run_provider_binding(deps, run, *, original=False):
     binding = (run.get("objective") or {}).get("provider_connection")
     reader = getattr(
         getattr(deps, "operator_workspace", None), "get_creation_for_run", None
@@ -55,6 +55,24 @@ def run_provider_binding(deps, run):
         )
     if binding is not None:
         validate_provider_binding(binding)
+        grant = (
+            None
+            if original
+            else deps.provider_usage.get_recovery_grant(
+                tenant_id=run["client_id"], workflow_id=run["id"]
+            )
+        )
+        if grant is not None:
+            replacement = grant["binding"]
+            validate_provider_binding(replacement)
+            if (
+                replacement["model"] != binding["model"]
+                or replacement["provider"] != binding["provider"]
+            ):
+                raise ValueError(
+                    "Recovery cannot change the reviewed provider or model"
+                )
+            return replacement
     return binding
 
 

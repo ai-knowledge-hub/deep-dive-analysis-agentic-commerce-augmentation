@@ -18,6 +18,24 @@
 .commerce-workspace .workspace-dialogue { padding: 0; margin: 0; display: flex; min-width: 0; overflow-y: auto; }
 .commerce-workspace .workspace-inspector[hidden] { display: none; }
 .commerce-workspace button { border: 0; cursor: pointer; background: transparent; }
+.commerce-workspace button:disabled { cursor: default; }
+.commerce-workspace .button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 42px; padding: 10px 16px; font: inherit; font-size: 13px;
+  line-height: 1.4; border: 1px solid var(--workspace-line); border-radius: 4px;
+  text-decoration: none; transition: background-color 140ms ease, border-color 140ms ease;
+}
+.commerce-workspace .button--primary { border-color: var(--workspace-ink); }
+.commerce-workspace .button:hover:not(:disabled) { background: var(--workspace-accent-soft); color: var(--workspace-ink); }
+.commerce-workspace .button:focus-visible { outline: 2px solid var(--workspace-ink); outline-offset: 3px; }
+.commerce-workspace .button:disabled { opacity: .55; cursor: default; }
+.workspace-session-execution { border-top: 1px solid var(--workspace-line); padding-top: 20px; font-size: 14px; line-height: 1.65; }
+.workspace-session-execution h3, .workspace-session-execution h4 { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+.workspace-session-execution p { margin: 10px 0; }
+.workspace-session-execution form { display: grid; justify-items: start; gap: 8px; }
+.workspace-session-execution .button { margin-top: 6px; }
+.workspace-chat .operator-chat__proposal { border-left: 3px solid var(--workspace-ink); }
+@media (prefers-reduced-motion: reduce) { .commerce-workspace .button { transition: none; } }
 .commerce-workspace a { color: inherit; text-underline-offset: 3px; }
 .commerce-workspace .workspace-brand-symbol { border-radius: 0; font: 700 19px Arial, Helvetica, sans-serif; }
 .commerce-workspace .workspace-submit,
@@ -58,6 +76,11 @@
 .commerce-workspace .panel dt { color: var(--workspace-muted); font-size: 11px; }
 .commerce-workspace .panel ol { padding: 18px; line-height: 2; }
 .workspace-chat { display: flex; flex-direction: column; gap: 22px; }
+.workspace-next-step { padding-block: 20px; border-top: 1px solid var(--workspace-line); }
+.workspace-next-step > h2 { margin: 0 0 16px; font-size: 16px; font-weight: 600; }
+.workspace-next-step .workspace-session-execution { border-top: 0; padding-top: 0; }
+.workspace-next-step .workspace-run-prompts { margin-top: 16px; }
+.workspace-next-step .operator-chat__proposal { margin: 0; }
 .workspace-chat-prompts summary { font-size: 11px; color: var(--workspace-muted); cursor: pointer; }
 .workspace-chat .operator-chat__thread { max-height: none; padding: 0; border: 0; background: none; display: grid; gap: 24px; }
 .workspace-chat .operator-chat__message { background: none; border: 0; border-radius: 0; padding: 0; color: inherit; font-size: 14px; line-height: 1.8; }

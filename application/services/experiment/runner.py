@@ -12,6 +12,10 @@ from application.services.experiment.retrieval_evidence import (
     _extract_retrieval_candidates,
     require_retrieval_evidence,
 )
+from domain.commerce.research_context import (
+    LEGACY_RESEARCH_CONTEXT,
+    product_research_context,
+)
 from application.services.simulation.service import SimulationService
 from application.services.simulation.runner import run_simulation
 from application.services.experiment.brand_belief_service import BrandBeliefService
@@ -30,7 +34,7 @@ from domain.simulation.types import SimulationProduct
 from domain.conversation.research_failure import ResearchFailure
 from domain.workflow.provider_errors import ProviderExecutionBlocked
 from shared.config.env import settings
-from shared.llm.response_checkpoint import checkpoint_guard
+from shared.llm.response_checkpoint import checkpoint_guard, response_checkpoint
 
 
 @dataclass
@@ -449,6 +453,19 @@ class ExperimentRunner:
         )
 
         candidates_by_query: Dict[str, List[Dict[str, Any]]] = {}
+        checkpoint = response_checkpoint()
+        research_context = LEGACY_RESEARCH_CONTEXT
+        if checkpoint is None or checkpoint.research_context_version >= 2:
+            product = self._deps.clients.get_product_for_client(
+                client_id=client_id, product_id=experiment["product_id"]
+            )
+            if not product:
+                raise ValueError(
+                    "Product context unavailable; review the experiment before research"
+                )
+            research_context = product_research_context(product)
+            if checkpoint is not None:
+                checkpoint.pin_research_context(research_context)
         payloads = []
         for query in enabled_queries:
             query_text = str(query.get("query_text") or "")
@@ -459,6 +476,7 @@ class ExperimentRunner:
                     query_text=query_text,
                     client_id=client_id,
                     user_id=user_id,
+                    context=research_context,
                 ),
                 retrieval_max_results=retrieval_max_results,
             )
@@ -479,6 +497,11 @@ class ExperimentRunner:
             ],
             payloads=payloads,
             authorize=checkpoint_guard(),
+            expected_research_context_hash=hashlib.sha256(
+                research_context.encode()
+            ).hexdigest()
+            if research_context != LEGACY_RESEARCH_CONTEXT
+            else None,
         )
         return next_version, candidates_by_query
 
@@ -515,15 +538,13 @@ class ExperimentRunner:
         query_text: str,
         client_id: str,
         user_id: Optional[str],
+        context: str = LEGACY_RESEARCH_CONTEXT,
     ) -> Dict[str, Any]:
         try:
             research = self._deps.run_research(
                 query=query_text,
                 goals=[query_text],
-                context=(
-                    "Return candidate products for this exact shopping query. "
-                    "Include source URLs and concise snippets."
-                ),
+                context=context,
                 client_id=client_id,
                 user_id=user_id,
             )
@@ -966,10 +987,7 @@ class ExperimentRunner:
                 research = self._deps.run_research(
                     query=query_text,
                     goals=[query_text],
-                    context=(
-                        "Return candidate products for this exact shopping query. "
-                        "Include source URLs and concise snippets."
-                    ),
+                    context=product_research_context(raw_product),
                     client_id=client_id,
                     user_id=user_id,
                 )

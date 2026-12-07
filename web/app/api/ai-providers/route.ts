@@ -5,7 +5,7 @@ import { sameOrigin } from "@/lib/server/sameOrigin";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
-const operations: Record<string, string[]> = { state: [], begin: ["ceiling"], select: ["model"], heartbeat: [], disconnect: [], enroll: ["run_id"], step: ["run_id", "action_id"], checkpoint: ["run_id", "action_id"], continue: ["run_id", "action_id", "checkpoint_digest"], forget: ["connection_id", "token"] };
+const operations: Record<string, string[]> = { state: [], begin: ["ceiling"], select: ["model"], heartbeat: [], disconnect: [], enroll: ["run_id"], step: ["run_id", "action_id"], checkpoint: ["run_id", "action_id"], continue: ["run_id", "action_id", "checkpoint_digest"], access: ["run_id"], prepare_reauthorization: ["run_id", "action_id"], confirm_reauthorization: ["run_id", "action_id", "proposal_id", "proposal_digest"], forget: ["connection_id", "token"] };
 
 export async function POST(request: Request) {
   if (!sameOrigin(request, true)) return NextResponse.json({ detail: "Same-origin request required" }, { status: 403, headers });

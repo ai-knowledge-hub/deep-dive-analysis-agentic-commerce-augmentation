@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import type { OperatorConversationResponse } from "../../lib/operatorConversationTypes";
 
 export function OperatorAnswerDetails({ response }: { response: OperatorConversationResponse }) {
@@ -30,7 +31,7 @@ export function OperatorAnswerDetails({ response }: { response: OperatorConversa
                   <span>{fact.text}</span>
                   <small>
                     {fact.category} · {fact.trust ?? "authoritative_projection"} · {fact.provenance.record_type}{" "}
-                    <a href={fact.source}>Source</a>
+                    <Link href={fact.source}>Source</Link>
                   </small>
                 </li>
               ))}
@@ -51,7 +52,7 @@ export function OperatorAnswerDetails({ response }: { response: OperatorConversa
                     <li key={`${item.kind}-${evidenceId}-${index}`}>
                       <span>{evidenceId}</span>
                       <small>
-                        {sourceType} · <a href={item.href}>Open evidence</a>
+                        {sourceType} · <Link href={item.href}>Open evidence</Link>
                       </small>
                     </li>
                   );
@@ -61,9 +62,9 @@ export function OperatorAnswerDetails({ response }: { response: OperatorConversa
           ) : null}
           <div className="panel__actions">
             {response.navigation.map((link) => (
-              <a key={link.href} className="button button--ghost button--sm" href={link.href}>
+              <Link key={link.href} className="button button--ghost button--sm" href={link.href}>
                 {link.label}
-              </a>
+              </Link>
             ))}
           </div>
         </div>

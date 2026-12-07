@@ -210,15 +210,64 @@ Expired session credentials or original action approval do not prevent this new
 human cancellation decision. Abandonment certifies neither effect success nor a
 refund or sealed budget outcome. Ordinary in-flight cancellation guards remain.
 
-Unknown charges, missing or corrupt responses, changed inputs or authority,
-expired credentials and terminal runs block continuation. A SQLite checkpoint
-survives reopening storage; session credentials remain process-local and are
-lost on backend restart or disconnection. This does not rebind a run to a new
-key, revive a failed effect, or repair a crash after a snapshot commit but before
-its completion receipt. Older paid runs have no response-text backfill. Keep
-migration 068 during rollback and stop execution of checkpoint-paused runs until
-all writers support recovery. The journal is durable; this change introduces
-no evidence deletion or retention-policy override.
+Unknown charges, missing or corrupt responses, changed inputs or authority and
+terminal runs block continuation. A SQLite checkpoint survives reopening
+storage; session credentials remain process-local and disappear on backend
+restart, logout, tenant switch, reload or disconnection. Ordinary in-app links
+use client navigation and preserve the root provider context and visibility
+lease. Closing the page and the existing two-minute idle/hard-expiry boundaries
+still discard access.
+
+**Governed session recovery requires migration 069 and matching writers.**
+Back up and rehearse the migration with execution quiesced, deploy the backend,
+then the web controls. On a complete, unconsumed, quiescent retrieval wait, the
+creating human can connect an eligible session, select the original model,
+choose **Review recovery authorization**, inspect the exact proposal, then
+**Confirm recovery authorization**. Preparation and confirmation perform no
+inference. The immutable grant renews time for this exact started effect for
+30 minutes and binds the selected connection to the remaining run. The original
+creation, approval, effect identity, budget declaration and saved responses are
+retained. Later actions still require their own exact approvals. Use **Confirm
+and continue saved action** separately to execute only missing requests.
+
+A still-live original key can renew expired action authority. Replacing a key
+requires its previous provider-native expiry to have passed, an unused key,
+and a non-resetting credit-only cap no larger than the original ceiling minus
+all recorded charges, rounded down to two decimals. For example, 0.004972 credits
+spent from 5 permits a replacement cap of **4.99**, not another 5. Each key's
+native counter reconciles only its own requests; aggregate recorded charges
+retain the original ceiling. Replacement keys remain reserved to that run.
+Expiry without a known provider expiry cannot prove a replacement safe.
+Fresh proposals expire after 10 minutes; repeated exact confirmations return
+the same grant without extending it, while stale/conflicting proposals fail.
+Revocation, membership loss, changed source/registry, missing receipts, active
+leases, unrelated effects and partial snapshot writes remain blockers. Native
+credentials must still be alive on every replay and dispatch. The grant does
+not store credentials or defeat the connection's hard expiry.
+
+Recovered runs expose request charges across sessions but cannot seal a
+single-key budget outcome: the lost key's final native counter is unobserved.
+No hard spend cap, external invoice coverage or conversion outcome is certified.
+This recovery does not revive failed effects, backfill historical response text,
+renew arbitrary actions between checkpoints, or repair a crash after snapshot
+commit but before its receipt. Keep migrations 068/069 during rollback and stop
+recovered/checkpoint-paused runs until all writers support them. The journal is
+durable; no evidence deletion or retention-policy override is introduced.
+
+New retrieval research receives bounded product identity, description and
+allowlisted market/source metadata. Missing delivery and return facts stay
+unknown; a discovery candidate is not proof that buyer constraints are met.
+The exact context is checked before the first request and at snapshot commit;
+v2 checkpoint manifests additionally pin the catalog product. Existing v1
+checkpoints keep their original prompt and request ordering, including their
+optional confidence calls. New research skips that optional paid call when the
+model explicitly returns an empty product list. Source requirements remain
+strict and empty evidence cannot freeze a comparison. A failed action reports
+retained paid responses without offering continuation or reviving the run.
+
+The workspace places active approval/execution controls after conversation
+history, shows one recovery stage at a time, and keeps historical decision
+details in the inspector. A confirmed approval still does not execute work.
 
 Use a fresh dedicated execution key from an isolated OpenRouter workspace
 without upstream BYOK credentials. Require a finite non-resetting cap and zero

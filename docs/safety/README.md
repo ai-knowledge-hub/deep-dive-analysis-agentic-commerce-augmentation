@@ -76,6 +76,22 @@ remains uncertain, with paid evidence preserved. This is neither interruption
 of in-flight work nor certified completion. Regression evidence is in
 `tests/modules/test_checkpoint_review_regressions.py`; control statuses are unchanged.
 
+Checkpoint reauthorization is a separate human decision, never an automatic
+approval extension. Migration 069 preserves the original effect/approval and
+paid prefix, rechecks quiescence and exact authority under the commit lock,
+and permits only missing requests under the remaining original credit budget.
+Tests in `tests/modules/test_provider_reauthorization.py` exercise expired
+authority, key replacement, duplicate/concurrent decisions and changed evidence.
+This remains a bounded retrieval recovery slice, not generalized interruption,
+failed-effect retry, a reservation kernel or a certified hard spend cap.
+
+New contextual research pins product data before dispatch and final commit,
+retains unknown buyer constraints, and skips optional confidence spending on an
+explicitly empty product result. v1 paid checkpoints retain their old request
+format. `tests/modules/test_contextual_research.py` exercises context drift at
+three boundaries, legacy replay and empty-evidence cost handling. No source or
+approval gate is relaxed by the sequential workspace controls.
+
 
 Phase 2.4a adds exact conversational approve/reject review for one pending action.
 Preparation cannot mutate authority. Explicit confirmation binds the action,

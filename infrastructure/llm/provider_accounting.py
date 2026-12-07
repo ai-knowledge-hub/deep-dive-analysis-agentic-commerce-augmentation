@@ -2,7 +2,7 @@
 
 from shared.llm.openrouter_accounting import LegacyOpenRouterAccounting
 from shared.llm.openrouter_budget import read_key_budget
-from domain.workflow.provider_budget import declaration_credit_only
+from domain.workflow.provider_budget import policy_credit_only
 
 
 class OpenRouterAccountingAdapter:
@@ -12,12 +12,13 @@ class OpenRouterAccountingAdapter:
     def get_enrollment(self, *, store, tenant_id, workflow_id, binding):
         if binding["provider"] != "openrouter":
             raise ValueError("This accounting adapter cannot verify another provider")
-        declaration = store.get_budget_declaration(
+        declaration = store.get_budget_policy(
             tenant_id=tenant_id,
             workflow_id=workflow_id,
+            credential_fingerprint=binding["credential_fingerprint"],
         )
         if declaration is not None and (
-            not declaration_credit_only(declaration)
+            not policy_credit_only(declaration)
             or declaration["credential_fingerprint"]
             != binding["credential_fingerprint"]
             or declaration["ceiling"] != binding["ceiling"]

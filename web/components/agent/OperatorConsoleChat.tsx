@@ -17,6 +17,7 @@ import { OperatorWorkspacePrompts } from "./OperatorWorkspacePrompts";
 import { OperatorChatPrompts } from "./OperatorChatPrompts";
 import { OperatorChatSummary } from "./OperatorChatSummary";
 import { OperatorChatThread } from "./OperatorChatThread";
+import { OperatorDecisionHistory } from "./OperatorDecisionHistory";
 import { RunCreationDecision } from "../workspace/RunCreationDecision";
 import type { CreationDecision } from "../../lib/workspace";
 import { mergeRecordedMessages, recordLiveAnswer } from "./operatorChatHistory";
@@ -34,6 +35,7 @@ type Props = {
     guardrails: string[];
     hint: string;
   };
+  executionControls?: React.ReactNode;
   presentation?: "workspace";
   detailsTarget?: HTMLElement | null;
   draftValue?: string;
@@ -61,7 +63,7 @@ export function OperatorConsoleChat({
   userId,
   selectedAction,
   nextRecommendedAction,
-  presentation, detailsTarget, draftValue, onDraftChange,
+  presentation, detailsTarget, draftValue, onDraftChange, executionControls,
   showCreationDecision = true,
   initialSessionId,
   initialMessages,
@@ -256,6 +258,7 @@ export function OperatorConsoleChat({
     const assistantId = `assistant-${requestId}`;
     setError(null);
     setDraft("");
+    setCommandReceipt(null);
     setMessages((current) => [
       ...current,
       { id: `user-${requestId}`, role: "user", content: normalized },
@@ -354,14 +357,18 @@ export function OperatorConsoleChat({
         policyCount={counts.policy}
         selectedAction={selectedAction}
       />}
-      <details className="workspace-chat-prompts" open={presentation ? undefined : true}><summary>Conversation prompts</summary><OperatorChatPrompts
-        selectedAction={selectedAction}
-        hasNextAction={Boolean(nextRecommendedAction.action)}
-        onPrompt={sendPrompt}
-        onJumpToNextAction={onJumpToNextAction}
-      /></details>
       <OperatorChatThread messages={messages} workspace={Boolean(presentation)} />
-      {presentation && !pendingProposal && <OperatorWorkspacePrompts run={run} actions={actions} busy={Boolean(status) || Boolean(confirmingProposalId)} send={(question) => void sendQuestion(question)} />}
+      {presentation && run?.error && <p role="alert">{run.error}</p>}
+      {presentation && <section className="workspace-next-step" aria-label="Next step">
+        <h2>{pendingProposal ? "Your approval is needed" : "Next step"}</h2>
+        {pendingProposal ? <OperatorCommandDecision proposal={pendingProposal} receipt={null} runId={run?.id ?? ""}
+          confirming={Boolean(confirmingProposalId)} onConfirm={(proposal) => void confirmCommand(proposal)}
+          onDismiss={(id) => setDismissedProposalIds((current) => [...current, id])} /> : <>
+          {commandReceipt && <p role="status">{commandLabels[commandReceipt.command_type]} decision recorded. Approval does not execute work.</p>}
+          {executionControls}
+          <OperatorWorkspacePrompts run={run} actions={actions} busy={Boolean(status) || Boolean(confirmingProposalId)} send={(question) => void sendQuestion(question)} />
+        </>}
+      </section>}
 
 
       {error ? <div className="panel__notice panel__notice--error">{error}</div> : null}
@@ -382,70 +389,20 @@ export function OperatorConsoleChat({
         <OperatorAnswerDetails response={latestResponse} />
       ) : null}
       {showCreationDecision && creationDecision ? <RunCreationDecision proposal={creationDecision.proposal} receipt={creationDecision.receipt} busy={false} onConfirm={() => {}} /> : null}
-      {run ? (
-        <section className="operator-chat__artifacts" aria-label="Durable operator commands">
-          <div className="control-section__header">
-            <strong>{presentation ? "Your decisions" : "Operator commands"}</strong>
-            <span className="control-chip">
-              {commandRecords.length}
-              {commandHistoryPage.totalCount > commandRecords.length
-                ? ` of ${commandHistoryPage.totalCount}`
-                : ""}
-            </span>
-          </div>
-          {commandRecordsError ? (
-            <div className="panel__notice panel__notice--warning">
-              Durable operator command history could not be loaded: {commandRecordsError}
-            </div>
-          ) : null}
-          {commandHistoryPage.hasMore ? (
-            <div className="panel__notice panel__notice--warning">
-              Showing the newest {commandRecords.length} of {commandHistoryPage.totalCount} durable
-              commands. Older proposal and receipt evidence is available.
-              <div className="panel__actions">
-                <button
-                  type="button"
-                  className="button button--ghost button--sm"
-                  disabled={loadingOlderCommands}
-                  onClick={() => void loadOlderCommands()}
-                >
-                  {loadingOlderCommands ? "Loading…" : "Load older commands"}
-                </button>
-              </div>
-            </div>
-          ) : null}
-          <OperatorCommandDecision
-            proposal={pendingProposal && !dismissedProposalIds.includes(pendingProposal.proposal_id) ? pendingProposal : null}
-            receipt={durableReceipt} runId={run.id} confirming={Boolean(confirmingProposalId)}
-            onConfirm={(proposal) => void confirmCommand(proposal)}
-            onDismiss={(id) => setDismissedProposalIds((current) => [...current, id])}
-          />
-          {!pendingProposal && !durableReceipt && !commandRecordsError ? (
-            <div className="panel__muted">No conversational operator commands are recorded.</div>
-          ) : null}
-          {commandRecords.length ? (
-            <details className="panel__details">
-              <summary className="panel__details-summary">
-                Durable command history ({commandRecords.length})
-              </summary>
-              <ul className="operator-chat__fact-list">
-                {commandRecords.map((record) => (
-                  <li key={record.proposal.proposal_id}>
-                    <span>
-                      {commandLabels[record.proposal.command_type]} proposal {record.proposal.proposal_id} ·{" "}
-                      {record.receipt ? "completed" : "awaiting confirmation"}
-                    </span>
-                    <small>
-                      Proposal digest {record.proposal.proposal_digest} · receipt{" "}
-                      {record.receipt?.receipt_id ?? "not issued"}
-                    </small>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-        </section>
-      ) : null}
+      {run ? renderDetails(<OperatorDecisionHistory records={commandRecords} totalCount={commandHistoryPage.totalCount}
+        hasMore={commandHistoryPage.hasMore} loading={loadingOlderCommands} error={commandRecordsError}
+        onLoadOlder={() => void loadOlderCommands()} workspace={Boolean(presentation)}>
+        {!presentation && <OperatorCommandDecision proposal={pendingProposal ?? null} receipt={durableReceipt} runId={run.id}
+          confirming={Boolean(confirmingProposalId)} onConfirm={(proposal) => void confirmCommand(proposal)}
+          onDismiss={(id) => setDismissedProposalIds((current) => [...current, id])} />}
+        {!pendingProposal && !durableReceipt && !commandRecordsError && <p className="panel__muted">No conversational operator commands are recorded.</p>}
+      </OperatorDecisionHistory>) : null}
+      <details className="workspace-chat-prompts" open={presentation ? undefined : true}><summary>Conversation prompts</summary><OperatorChatPrompts
+        selectedAction={selectedAction}
+        hasNextAction={Boolean(nextRecommendedAction.action)}
+        onPrompt={sendPrompt}
+        onJumpToNextAction={onJumpToNextAction}
+      /></details>
       <form className="operator-chat__composer" onSubmit={submit}>
         <label className="panel__label" htmlFor="operator-chat-question">
           Ask about the selected run

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import React, { useState } from "react";
 import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import { isMockAuthEnabled } from "../../lib/auth";
@@ -25,7 +26,7 @@ export function WorkspaceAccount({ dark = false }: { dark?: boolean }) {
   };
   return <div className="workspace-account">
     <small>{tenant.clientName || tenant.clientId || "Select a tenant"}</small>
-    {tenant.isAdminMode && <a href="/admin">Admin</a>}
+    {tenant.isAdminMode && <Link href="/admin">Admin</Link>}
     {tenant.isAdminMode && <details><summary>Workspace scope</summary>
       <label>Client<select value={tenant.clientId} onChange={(e) => tenant.setClientId(e.target.value)}>
         {tenant.clients.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}

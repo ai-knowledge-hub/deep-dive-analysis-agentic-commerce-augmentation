@@ -1045,6 +1045,28 @@ Those changes, lifecycle state, projections, audits and receipt are atomic.
 All other in-flight and uncertain effects retain the existing cancellation
 blockers. An abandoned wait cannot resume, and does not certify a budget seal.
 
+Migration 069 additionally permits an explicit human reauthorization overlay
+for a quiescent, unconsumed paid-response retrieval wait. An immutable proposal
+binds the exact tenant, creating human, original approval/effect snapshot,
+definition/frontier, registry contract, current event head, selected connection,
+remaining budget and prior grant. Confirmation revalidates these under the
+SQLite write lock and appends one grant and audit; it neither starts an effect
+nor changes the original creation, approval binding or budget declaration.
+Only time is renewed for the same started effect, for 30 minutes. Revoked or
+superseded authority and changed inputs cannot be renewed. Exact confirmation
+replay returns the existing grant, without a renewed expiry. A separate
+continuation consumes the wait and replays only verified saved responses.
+
+Replacement access retains the original provider/model, requires expiry of the
+previous native key and an unused key capped at the remaining credit allowance
+(rounded down to two decimals). Native counters reconcile per credential;
+recorded charges remain bounded by the original aggregate ceiling. Every key
+is durably reserved to one run, including through legacy/new-run paths. Later
+actions use the confirmed connection but keep independent action approvals.
+The ledger remains evidence of instrumented charges, not a reservation kernel
+or proof of the lost key's final counter; multi-session runs cannot seal the
+existing single-key outcome. See [deployment and recovery limits](../deployment.md#approval-and-governed-effect-migrations).
+
 
 ## Phase 2.4a conversational exact action review
 

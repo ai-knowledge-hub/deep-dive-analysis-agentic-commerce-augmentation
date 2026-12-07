@@ -17,6 +17,9 @@ from application.services.provider_connections import (
 )
 from application.services.agent_runtime.runtime import AgentRuntimeError
 from application.services.agent_runtime.capabilities import CapabilityExecutionError
+from application.services.agent_runtime.runtime.provider_reauthorization import (
+    review_reauthorization,
+)
 from shared.config.env import get_settings
 
 
@@ -33,6 +36,14 @@ OPERATIONS = {
     "forget": {"connection_id", "token"},
     "checkpoint": {"run_id", "action_id"},
     "continue": {"run_id", "action_id", "checkpoint_digest"},
+    "prepare_reauthorization": {"run_id", "action_id"},
+    "confirm_reauthorization": {
+        "run_id",
+        "action_id",
+        "proposal_id",
+        "proposal_digest",
+    },
+    "access": {"run_id"},
 }
 
 
@@ -50,23 +61,38 @@ def _operate(payload, owner, deps):
         return store.complete(owner=owner, state=payload["state"], code=payload["code"])
     if operation == "select":
         return store.select(owner=owner, model=payload["model"])
-    if operation in {"step", "enroll", "checkpoint", "continue"}:
+    if operation in {
+        "step",
+        "enroll",
+        "checkpoint",
+        "continue",
+        "prepare_reauthorization",
+        "confirm_reauthorization",
+        "access",
+    }:
         run = deps.agent_runs.get_agent_run(
             run_id=payload["run_id"], client_id=owner[0]
         )
         if not run or run["principal_id"] != owner[1]:
             raise LookupError("Run unavailable")
-        binding = run_provider_binding(deps, run)
+        if operation in {"prepare_reauthorization", "confirm_reauthorization"}:
+            return review_reauthorization(
+                deps=deps, run=run, owner=owner, payload=payload
+            )
+        binding = run_provider_binding(deps, run, original=operation == "checkpoint")
         if binding is None:
             raise ValueError(
                 "Only session-connected runs can use this execution control"
             )
+        if operation == "access":
+            return {"binding": binding}
         if operation == "checkpoint":
             # Private response text never crosses this read projection.
             return deps.provider_usage.checkpoint_state(
                 tenant_id=owner[0],
                 workflow_id=run["id"],
                 action_id=payload["action_id"],
+                review_only=True,
             )
         current = store.state(owner=owner)
         if current.get("connection_id") != binding["connection_id"]:

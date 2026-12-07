@@ -1,3 +1,4 @@
+import Link from "next/link";
 import React from "react";
 import type { OperatorCommandProposal, OperatorCommandReceipt } from "../../lib/operatorConversationTypes";
 
@@ -74,7 +75,7 @@ export function OperatorCommandDecision({ proposal, receipt, runId, confirming, 
         <small>Approval envelope {receipt.approval_envelope_digest}</small>
         <p>This decision did not execute the action or start or resume the run.</p>
       </> : " Runtime propagation is not independently certified. "}
-      <a href={`/interventions?run_id=${runId}`}>Open Interventions</a>
+      <Link href={`/interventions?run_id=${runId}`}>Open Interventions</Link>
     </div> : null}
   </>;
 }

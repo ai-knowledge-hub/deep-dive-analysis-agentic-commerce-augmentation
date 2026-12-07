@@ -9,6 +9,8 @@ from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
 import infrastructure.db.agent.provider_budget as provider_budget
 import infrastructure.db.agent.provider_checkpoints as _checkpoints
+import infrastructure.db.agent.provider_reauthorization as _reauthorization
+import infrastructure.db.agent.provider_recovery_grants as _grants
 
 
 MAX_REQUESTS = 1000
@@ -43,6 +45,14 @@ def start_request(
 ):
     conn, transaction = _transaction()
     try:
+        if request_ordinal is not None:
+            _checkpoints.guard_checkpoint(
+                tenant_id=tenant_id,
+                workflow_id=workflow_id,
+                action_id=action_id,
+                execution_id=execution_id,
+                lock_token=lock_token,
+            )
         budget_observation_id = provider_budget.prepare_request(
             conn,
             tenant_id=tenant_id,
@@ -51,12 +61,13 @@ def start_request(
             credential_fingerprint=credential_fingerprint,
             snapshot=budget_snapshot,
         )
+        grant = _grants.latest(conn, tenant_id=tenant_id, workflow_id=workflow_id)
         conn.execute(
             """INSERT INTO provider_usage_requests
                (call_id, tenant_id, workflow_id, action_id, execution_id,
                 requested_model, request_hash, lease_token_hash, started_at,
-                credential_fingerprint, budget_observation_id, request_ordinal)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                credential_fingerprint, budget_observation_id, request_ordinal, recovery_grant_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 call_id,
                 tenant_id,
@@ -70,6 +81,7 @@ def start_request(
                 credential_fingerprint,
                 budget_observation_id,
                 request_ordinal,
+                grant["grant_id"] if grant else None,
             ),
         )
         transaction.commit()
@@ -205,9 +217,13 @@ require_unenrolled_key = provider_budget.require_unenrolled_key
 
 # One store boundary composes response persistence with usage settlement.
 open_checkpoint = _checkpoints.open_checkpoint
+checkpoint_context_version = _checkpoints.checkpoint_context_version
 guard_checkpoint = _checkpoints.guard_checkpoint
 read_checkpoint_response = _checkpoints.read_response
 pause_checkpoint = _checkpoints.pause_checkpoint
 checkpoint_state = _checkpoints.checkpoint_state
 checkpoint_abandonment = _checkpoints.abandonment_state
 resume_checkpoint = _checkpoints.resume_checkpoint
+get_recovery_grant = _reauthorization.get_recovery_grant
+prepare_reauthorization = _reauthorization.prepare_reauthorization
+confirm_reauthorization = _reauthorization.confirm_reauthorization

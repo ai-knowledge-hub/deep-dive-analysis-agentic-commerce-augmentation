@@ -18,7 +18,7 @@ CLIENT = "diagnostic-tv-demo"
 SKU = "QE55S95FATXXU"
 TASKS = (
     "Research a 55-inch TV for a room with daytime reflections.",
-    "Obtain the exact TV before the buyer's stated delivery deadline.",
+    "Assess delivery information for the exact TV; destination and deadline remain unknown until supplied by the buyer.",
     "Consider the TV only if change-of-mind return collection is free.",
 )
 URLS = (
@@ -55,7 +55,7 @@ def create_demo(deps):
         brand_id="tv-demo-brand",
         name="Samsung S95F 55-inch",
         description=CONTROL,
-        metadata={"sku": SKU},
+        metadata={"sku": SKU, "market": "GB", "source_url": URLS[0]},
     )
     battery = deps.query_batteries.create_battery(
         client_id=CLIENT, product_id="tv-demo-product", name="TV buyer tasks"

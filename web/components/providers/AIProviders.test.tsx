@@ -9,6 +9,7 @@ import { AIProvidersProvider } from "./AIProvidersProvider";
 import { AIProvidersDialog } from "./AIProvidersDialog";
 import { SessionRunControls } from "./SessionRunControls";
 import { CheckpointRecoveryControls } from "./CheckpointRecoveryControls";
+import { RecoveryAuthorization } from "./RecoveryAuthorization";
 import { OperatorWorkspacePrompts } from "../agent/OperatorWorkspacePrompts";
 import type { AgentRun, AgentAction } from "../../lib/types";
 const session = { connected: true, connection_id: "opaque-reference", disconnect_token: "revoke-only", ceiling: "5", model: "provider/first", models: [{ id: "provider/first", name: "First" }, { id: "provider/second", name: "Second" }] };
@@ -57,6 +58,37 @@ it("clears stale model access on tenant change and disconnects explicitly", asyn
 });
 
 const run: AgentRun = { id: "reviewed-run", client_id: "tenant", status: "planned", objective: { provider_connection: { connection_id: "opaque-reference", model: "provider/first" } } };
+it("reviews remaining budget and confirms recovery without executing the paid action", async () => {
+  const refresh = vi.fn().mockResolvedValue(undefined), operations: Record<string, string>[] = [];
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const body = JSON.parse(String(init?.body)); operations.push(body);
+    return new Response(JSON.stringify(body.operation === "prepare_reauthorization" ? {
+      proposal_digest: "exact-digest", proposal: { proposal_id: "exact-proposal", expires_at: "2026-12-07T10:00:00Z", binding: { model: "provider/first", ceiling: "4.99" }, checkpoint: { saved_responses: 1 }, funding: { original_ceiling: "5", recorded_charge: "0.004972", remaining_credits: "4.995028" } },
+    } : { reauthorized: true }));
+  });
+  render(<RecoveryAuthorization clientId="tenant" runId="saved-run" actionId="saved-action" connected onConfirmed={refresh} />);
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Review recovery authorization" }));
+  await screen.findByText(/Recorded charges: 0.004972/);
+  expect(operations.map((op) => op.operation)).toEqual(["prepare_reauthorization"]);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm recovery authorization" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(operations[1]).toEqual({ client_id: "tenant", run_id: "saved-run", action_id: "saved-action", operation: "confirm_reauthorization", proposal_id: "exact-proposal", proposal_digest: "exact-digest" });
+  expect(operations.map((op) => op.operation)).not.toContain("continue");
+});
+
+it("uses the server-reviewed replacement connection for later approved actions", async () => {
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const operation = JSON.parse(String(init?.body)).operation;
+    return new Response(JSON.stringify(operation === "access" ? { binding: { connection_id: session.connection_id, model: session.model } } : session));
+  });
+  const saved: AgentRun = { ...run, objective: { provider_connection: { connection_id: "old-connection", model: "provider/first" } } };
+  render(<AIProvidersProvider><SessionRunControls run={saved} actions={[{ id: "next-action", status: "approved" } as AgentAction]} onRefresh={async () => {}} /></AIProvidersProvider>);
+  const button = screen.getByRole("button", { name: "Run next approved step" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some((call) => JSON.parse(String(call[1]?.body)).operation === "step")).toBe(true));
+});
 it("lets the user retry budget setup before approving, without running an action", async () => {
   render(<AIProvidersProvider><SessionRunControls run={run} actions={[{ id: "action", status: "proposed" } as AgentAction]} onRefresh={async () => {}} /></AIProvidersProvider>);
   const verify = screen.getByRole("button", { name: "Verify credit budget" });
@@ -64,7 +96,7 @@ it("lets the user retry budget setup before approving, without running an action
   fireEvent.click(verify);
   await screen.findByRole("button", { name: "Credit budget verified" });
   expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body))).toEqual({ client_id: "tenant", operation: "enroll", run_id: "reviewed-run" });
-  expect(screen.getByRole("button", { name: "Run next approved step" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Run next approved step" })).not.toBeInTheDocument();
 });
 it("sends the exact approved action for the bound run and refreshes its receipts", async () => {
   const refresh = vi.fn().mockResolvedValue(undefined);
@@ -114,12 +146,42 @@ it("blocks continuation when the bound session or complete checkpoint is unavail
   const refresh = vi.fn();
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ available: true, checkpoint_digest: "saved", saved_responses: 1 })));
   const view = render(<CheckpointRecoveryControls key="disconnected" clientId="tenant" runId="run" actionId="action" connected={false} onRefresh={refresh} />);
-  expect(await screen.findByRole("button", { name: "Confirm and continue saved action" })).toBeDisabled();
+  await screen.findByText(/Open AI providers to connect a session/);
+  expect(screen.queryByRole("button", { name: "Confirm and continue saved action" })).not.toBeInTheDocument();
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ available: false, reason: "Historical response unavailable" })));
   view.rerender(<CheckpointRecoveryControls key="historical" clientId="tenant" runId="run" actionId="action" connected onRefresh={refresh} />);
   await screen.findByText("Historical response unavailable");
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
   expect(refresh).not.toHaveBeenCalled();
+});
+
+it("advances recovery review, confirmation and execution as separate visible steps", async () => {
+  let authorized = false;
+  const operations: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const body = JSON.parse(String(init?.body)); operations.push(body.operation);
+    const value = body.operation === "access" ? { binding: { connection_id: authorized ? session.connection_id : "expired-original", model: session.model } }
+      : body.operation === "checkpoint" ? { available: true, authorization_required: !authorized, saved_responses: 1, checkpoint_digest: "same-saved-response", original_ceiling: "5", recorded_charge: "0.004972" }
+      : body.operation === "prepare_reauthorization" ? { proposal_digest: "review-digest", proposal: { proposal_id: "review-id", expires_at: "2099-01-01", checkpoint: { saved_responses: 1 }, binding: { model: session.model, ceiling: "4.99" }, funding: { original_ceiling: "5", recorded_charge: "0.004972", remaining_credits: "4.995028" } } }
+      : body.operation === "confirm_reauthorization" ? (authorized = true, { reauthorized: true }) : session;
+    return new Response(JSON.stringify(value));
+  });
+  const saved: AgentRun = { ...run, status: "paused", objective: { provider_connection: { connection_id: "expired-original", model: session.model } } };
+  render(<AIProvidersProvider><SessionRunControls run={saved} actions={[{ id: "saved-action", sequence: 1, capability_name: "freeze_retrieval_protocol", status: "executing" } as AgentAction]} onRefresh={async () => {}} /></AIProvidersProvider>);
+  const review = await screen.findByRole("button", { name: "Review recovery authorization" });
+  expect(screen.queryByRole("button", { name: "Confirm and continue saved action" })).not.toBeInTheDocument();
+  fireEvent.click(review);
+  const confirmButton = await screen.findByRole("button", { name: "Confirm recovery authorization" });
+  expect(confirmButton).toHaveClass("button--primary");
+  expect(operations).not.toContain("confirm_reauthorization");
+  expect(operations).not.toContain("continue");
+  fireEvent.click(confirmButton);
+  const continueButton = await screen.findByRole("button", { name: "Confirm and continue saved action" });
+  await waitFor(() => expect(continueButton).toHaveFocus());
+  expect(screen.queryByRole("button", { name: "Confirm recovery authorization" })).not.toBeInTheDocument();
+  expect(operations).not.toContain("continue");
+  fireEvent.click(continueButton);
+  await waitFor(() => expect(operations.filter((op) => op === "continue")).toHaveLength(1));
 });
 
 it("keeps later approvals and generic resume hidden while an earlier action needs recovery", () => {

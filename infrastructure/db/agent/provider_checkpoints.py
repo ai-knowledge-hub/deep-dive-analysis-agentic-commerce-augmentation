@@ -1,13 +1,14 @@
 """Immutable response journal and explicit same-effect billing continuations."""
 
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_DOWN
 import json
 import uuid
 
 from domain.workflow.approval_execution import approval_effect_start_snapshot_digest
 
 from domain.workflow.provider_budget import (
-    declaration_credit_only,
+    policy_credit_only,
     require_key,
     verify_charges,
 )
@@ -33,12 +34,48 @@ def guard_checkpoint(**scope):
     require_scope(get_connection(), **scope)
 
 
-def open_checkpoint(*, lock_token, **scope):
+def checkpoint_context_version(*, execution_id, **scope):
+    row = (
+        get_connection()
+        .execute(
+            "SELECT manifest_json,manifest_hash FROM provider_checkpoint_scopes WHERE execution_id=?",
+            (execution_id,),
+        )
+        .fetchone()
+    )
+    if row is None:
+        return 2
+    value = decoded(row["manifest_json"], row["manifest_hash"])
+    if value.get("contract") not in {
+        "provider-response-checkpoint.v1",
+        "provider-response-checkpoint.v2",
+    }:
+        raise ValueError("Checkpoint contract is unsupported")
+    return 2 if value["contract"].endswith(".v2") else 1
+
+
+def open_checkpoint(
+    *, lock_token, context_version=1, expected_context_hash=None, **scope
+):
     conn = get_connection()
     transaction = JoinedTransaction(conn, "provider_checkpoint")
     try:
+        if type(context_version) is not int or context_version not in (1, 2):
+            raise ValueError("Unsupported checkpoint context version")
         run, _, effect, manifest = require_scope(conn, lock_token=lock_token, **scope)
         if manifest is None:
+            if context_version == 2:
+                from infrastructure.db.agent.checkpoint_scope import (
+                    product_context_hash,
+                )
+
+                if (
+                    not expected_context_hash
+                    or product_context_hash(conn, run) != expected_context_hash
+                ):
+                    raise ValueError(
+                        "Product research context changed before the paid request"
+                    )
             if conn.execute(
                 "SELECT 1 FROM provider_usage_requests WHERE execution_id=?",
                 (scope["execution_id"],),
@@ -46,9 +83,11 @@ def open_checkpoint(*, lock_token, **scope):
                 raise ValueError("Historical paid responses were not checkpointed")
             text, digest = encoded(
                 {
-                    "contract": "provider-response-checkpoint.v1",
+                    "contract": f"provider-response-checkpoint.v{context_version}",
                     "authorization": effect["authorization_snapshot_digest"],
-                    "definition": source_definition(conn, run),
+                    "definition": source_definition(
+                        conn, run, include_product=context_version == 2
+                    ),
                 }
             )
             conn.execute(
@@ -190,14 +229,18 @@ def pause_checkpoint(*, lock_token, **scope):
         raise
 
 
-def checkpoint_state(*, tenant_id, workflow_id, action_id):
+def checkpoint_state(*, tenant_id, workflow_id, action_id, review_only=False):
     conn = get_connection()
     effect = conn.execute(
-        "SELECT execution_id FROM approval_effect_executions WHERE tenant_id=? AND workflow_id=? AND action_id=?",
+        "SELECT execution_id,status FROM approval_effect_executions WHERE tenant_id=? AND workflow_id=? AND action_id=?",
         (tenant_id, workflow_id, action_id),
     ).fetchone()
     if effect is None:
         return {"available": False, "reason": "No checkpointed effect exists"}
+    saved = conn.execute("SELECT count(*) FROM provider_response_checkpoints c JOIN provider_usage_requests r ON r.call_id=c.call_id WHERE r.execution_id=?", (effect[0],)).fetchone()[0]
+    if effect["status"] != "started":
+        return {"available": False, "saved_responses": saved,
+                "reason": f"This action has ended. {saved} saved paid response(s) are retained for inspection; they do not authorize restarting a failed action." if saved else "This action has ended and has no saved paid responses."}
     row = conn.execute(
         "SELECT w.* FROM provider_checkpoint_waits w LEFT JOIN provider_checkpoint_resumes r ON r.wait_id=w.wait_id WHERE w.execution_id=? AND r.wait_id IS NULL ORDER BY w.rowid DESC LIMIT 1",
         (effect[0],),
@@ -214,7 +257,9 @@ def checkpoint_state(*, tenant_id, workflow_id, action_id):
         action_id=action_id,
         execution_id=effect[0],
     )
-    _, _, _, manifest = require_scope(conn, paused=True, **scope)
+    _, _, _, manifest = require_scope(
+        conn, paused=True, review_only=review_only, **scope
+    )
     frontier, count = _frontier(conn, effect[0])
     if manifest is None or payload != {
         "wait_id": row["wait_id"],
@@ -224,13 +269,42 @@ def checkpoint_state(*, tenant_id, workflow_id, action_id):
         "responses": count,
     }:
         raise ValueError("Checkpoint evidence changed")
-    return {
+    result = {
         "available": True,
         "checkpoint_digest": row["checkpoint_digest"],
         "saved_responses": count,
         "execution_id": effect[0],
         "wait_id": row["wait_id"],
     }
+    if review_only:
+        try:
+            require_scope(conn, paused=True, **scope)
+            result["authorization_required"] = False
+        except ValueError:
+            result["authorization_required"] = True
+        declaration = provider_budget.get_declaration(
+            tenant_id=tenant_id, workflow_id=workflow_id
+        )
+        usage = provider_budget._recorded_usage(
+            conn, tenant_id=tenant_id, workflow_id=workflow_id
+        )
+        if declaration:
+            verify_charges(
+                usage,
+                ceiling=declaration["ceiling"],
+                provider_usage=usage["observed_charge"],
+            )
+            result.update(
+                original_ceiling=declaration["ceiling"],
+                recorded_charge=usage["observed_charge"],
+                maximum_replacement_ceiling=str(
+                    (
+                        Decimal(declaration["ceiling"])
+                        - Decimal(usage["observed_charge"])
+                    ).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+                ),
+            )
+    return result
 
 
 def abandonment_state(*, tenant_id, workflow_id, action_id):
@@ -277,7 +351,8 @@ def abandonment_state(*, tenant_id, workflow_id, action_id):
         raise ValueError("Checkpoint original authorization is corrupt")
     manifest = decoded(row["manifest_json"], row["manifest_hash"])
     if (
-        manifest.get("contract") != "provider-response-checkpoint.v1"
+        manifest.get("contract")
+        not in {"provider-response-checkpoint.v1", "provider-response-checkpoint.v2"}
         or manifest.get("authorization") != row["authorization_snapshot_digest"]
     ):
         raise ValueError("Checkpoint original scope is corrupt")
@@ -390,15 +465,9 @@ def resume_checkpoint(
             snapshot,
             ceiling=declaration["ceiling"],
             dispatch=True,
-            credit_only=declaration_credit_only(declaration),
+            credit_only=policy_credit_only(declaration),
         )
-        verify_charges(
-            provider_budget._recorded_usage(
-                conn, tenant_id=scope["tenant_id"], workflow_id=scope["workflow_id"]
-            ),
-            ceiling=declaration["ceiling"],
-            provider_usage=snapshot["usage"],
-        )
+        provider_budget.verify_policy_usage(conn, policy=declaration, snapshot=snapshot)
         authorization = authorize()
         if (
             authorization.authorization_source_digest
@@ -432,7 +501,7 @@ def resume_checkpoint(
         raise
 
 
-def _event(conn, run, action_id, event_type, status, wait_id, digest):
+def _event(conn, run, action_id, event_type, status, wait_id, digest, *, grant_id=None):
     approval_persistence.insert_agent_audit_event_locked(
         conn,
         workflow_id=run["id"],
@@ -442,7 +511,13 @@ def _event(conn, run, action_id, event_type, status, wait_id, digest):
             "status": status,
             "principal_type": "human",
             "principal_id": run["principal_id"],
-            "note": "Checkpointed provider billing continuation",
-            "anchors": {"checkpoint_digest": digest, "wait_id": wait_id},
+            "note": "Human checkpoint recovery authorization"
+            if grant_id
+            else "Checkpointed provider billing continuation",
+            "anchors": {
+                "checkpoint_digest": digest,
+                "wait_id": wait_id,
+                **({"provider_recovery_grant_id": grant_id} if grant_id else {}),
+            },
         },
     )

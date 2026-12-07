@@ -745,6 +745,18 @@ replay. Direct OpenAI demo enrollment, a multi-provider durable ledger migration
 changed admission policies and checkpointed continuation remain separate work.
 See [boundary verification](debug/2026-12-02-provider-accounting-boundary.md).
 
+#### Session continuity and governed checkpoint reauthorization (2026-12-07)
+
+Client navigation now preserves the process-local session context. A complete,
+quiescent retrieval checkpoint can receive a separately reviewed human recovery
+grant after its action approval or provider session expires. Continuation keeps
+the original effect and saved paid responses. Replacement keys wait for the
+previous key's native expiry, retain the model and use only the unspent original
+budget; aggregate charges and per-key counters remain distinct. No automatic
+reauthorization, failed-run revival, generic post-checkpoint reconnection,
+durable secrets, distributed workers or single-key budget sealing is added.
+See [deployment and recovery limits](deployment.md#approval-and-governed-effect-migrations).
+
 ### Phase 3: Durable workflow kernel
 
 Deliverables:
