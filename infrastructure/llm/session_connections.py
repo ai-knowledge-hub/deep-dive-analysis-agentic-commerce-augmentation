@@ -30,6 +30,7 @@ class Connection:
     expires: float
     lease: float
     model: str | None = None
+    retention: str = "page_session"
     disconnect_token: str = field(
         default_factory=lambda: secrets.token_urlsafe(32), repr=False
     )
@@ -61,12 +62,19 @@ class SessionConnections:
     def _purge(self):
         now = self._clock()
         for identity, connection in list(self._connections.items()):
-            if min(connection.expires, connection.lease) <= now:
+            if connection.expires <= now or (
+                connection.retention == "page_session" and connection.lease <= now
+            ):
                 connection.key = ""
                 del self._connections[identity]
         self._pending = {k: v for k, v in self._pending.items() if v["expires"] > now}
 
-    def begin(self, *, owner, callback, ceiling):
+    def begin(self, *, owner, callback, ceiling, retention="page_session"):
+        if type(retention) is not str or retention not in {
+            "page_session",
+            "until_expiry",
+        }:
+            raise ValueError("Unsupported demo connection retention")
         parsed = urlparse(callback)
         if (
             (
@@ -89,6 +97,13 @@ class SessionConnections:
             )
         with self._lock:
             self._purge()
+            if any(
+                c.owner == owner and c.retention == "until_expiry"
+                for c in self._connections.values()
+            ):
+                raise ValueError(
+                    "Restore the existing demo connection or explicitly disconnect it first"
+                )
             self._pending = {
                 k: v for k, v in self._pending.items() if v["owner"] != owner
             }
@@ -101,6 +116,7 @@ class SessionConnections:
                 "owner": owner,
                 "verifier": verifier,
                 "ceiling": ceiling,
+                "retention": retention,
                 "expires": self._clock() + 600,
             }
         challenge = (
@@ -172,6 +188,7 @@ class SessionConnections:
                 attempt["ceiling"],
                 expiry,
                 min(expiry, now + self.IDLE_SECONDS),
+                retention=attempt["retention"],
             )
             self._connections[connection.identity] = connection
             return self._public(connection)
@@ -181,25 +198,36 @@ class SessionConnections:
             "connected": True,
             "connection_id": connection.identity,
             "provider": "openrouter",
-            "disconnect_token": connection.disconnect_token,
+            **(
+                {"disconnect_token": connection.disconnect_token}
+                if connection.retention == "page_session"
+                else {}
+            ),
             "model": connection.model,
             "models": connection.models,
             "ceiling": connection.ceiling,
+            "retention": connection.retention,
             "expires_at": datetime.fromtimestamp(
                 connection.expires, timezone.utc
             ).isoformat(),
-            "lease_expires_at": datetime.fromtimestamp(
-                connection.lease, timezone.utc
-            ).isoformat(),
+            "lease_expires_at": (
+                datetime.fromtimestamp(connection.lease, timezone.utc).isoformat()
+                if connection.retention == "page_session"
+                else None
+            ),
         }
 
     def forget(self, *, identity, token):
-        # Revocation-only capability lets logout/pagehide erase this exact entry
-        # after Clerk has ended the login. It grants no read or spending access.
+        # Legacy page sessions promised erasure on unload. New demo connections
+        # require authenticated explicit disconnect; stale tabs cannot erase them.
         with self._lock:
             connection = self._connections.get(identity)
-            if connection is not None and secrets.compare_digest(
-                connection.disconnect_token.encode(), token.encode()
+            if (
+                connection is not None
+                and connection.retention == "page_session"
+                and secrets.compare_digest(
+                    connection.disconnect_token.encode(), token.encode()
+                )
             ):
                 connection.key = ""
                 del self._connections[identity]
@@ -231,9 +259,10 @@ class SessionConnections:
     def heartbeat(self, *, owner):
         with self._lock:
             connection = self._owned(owner)
-            connection.lease = min(
-                connection.expires, self._clock() + self.IDLE_SECONDS
-            )
+            if connection.retention == "page_session":
+                connection.lease = min(
+                    connection.expires, self._clock() + self.IDLE_SECONDS
+                )
             return self._public(connection)
 
     def select(self, *, owner, model):

@@ -56,6 +56,7 @@ def _operate(payload, owner, deps):
             + "/api/ai-providers/callback/"
             + quote(owner[0], safe=""),
             ceiling=payload["ceiling"],
+            retention=payload.get("retention", "page_session"),
         )
     if operation == "complete":
         return store.complete(owner=owner, state=payload["state"], code=payload["code"])
@@ -106,6 +107,7 @@ def _operate(payload, owner, deps):
             user_id=owner[1].removeprefix("human:"),
             expected_action_id=payload["action_id"],
             checkpoint_digest=payload.get("checkpoint_digest"),
+            provider_owner=owner,
         )
         return {
             "run_id": run["id"],
@@ -131,7 +133,13 @@ async def provider_session(request: Request, deps=Depends(default_deps)):
         if (
             type(operation) is not str
             or operation not in OPERATIONS
-            or set(payload) != OPERATIONS[operation] | {"operation"}
+            or not OPERATIONS[operation] | {"operation"} <= set(payload)
+            or set(payload)
+            - (
+                OPERATIONS[operation]
+                | {"operation"}
+                | ({"retention"} if operation == "begin" else set())
+            )
         ):
             raise ValueError()
         if any(type(v) is not str or not 1 <= len(v) <= 2048 for v in payload.values()):

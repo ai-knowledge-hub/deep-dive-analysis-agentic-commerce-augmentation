@@ -6,6 +6,14 @@ exact-action execution and disconnect races. Connection grants no action
 approval, and disconnection reverses no already dispatched effect. Existing
 beta exclusions, reservation gaps and broader control statuses remain unchanged.
 
+Explicit time-bounded demo connections retain access through review pauses and
+reloads in the same authorized login scope, without renewing provider expiry,
+action approval or budget. Unknown connection status blocks UI execution and
+offers observation-only recovery; it never repeats inference or erases a paid
+checkpoint. Legacy retention is not silently upgraded. The focused portfolio
+is `tests/modules/test_time_bounded_provider_connections.py`; existing pre-dispatch
+disconnect race tests exercise both policies. API restart still loses all keys.
+
 Status: current
 Last updated: 2026-10-11
 

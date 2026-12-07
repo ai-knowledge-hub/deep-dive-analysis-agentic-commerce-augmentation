@@ -4,9 +4,9 @@ import { providerRequest } from "./AIProvidersContext";
 import { RecoveryAuthorization } from "./RecoveryAuthorization";
 
 type Checkpoint = { available: boolean; reason?: string; checkpoint_digest?: string; saved_responses?: number; maximum_replacement_ceiling?: string; recorded_charge?: string; original_ceiling?: string; authorization_required?: boolean };
-type Props = { clientId: string; runId: string; actionId: string; connected: boolean; sessionConnected?: boolean; onRefresh: () => Promise<void> };
+type Props = { clientId: string; runId: string; actionId: string; connected: boolean; sessionConnected?: boolean; statusUnavailable?: boolean; onRefresh: () => Promise<void> };
 
-export function CheckpointRecoveryControls({ clientId, runId, actionId, connected, sessionConnected = connected, onRefresh }: Props) {
+export function CheckpointRecoveryControls({ clientId, runId, actionId, connected, sessionConnected = connected, statusUnavailable = false, onRefresh }: Props) {
   const [checkpoint, setCheckpoint] = useState<Checkpoint | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null), focusAfterAuthorization = useRef(false);
@@ -27,7 +27,7 @@ export function CheckpointRecoveryControls({ clientId, runId, actionId, connecte
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || needsAuthorization || !checkpoint?.available || !checkpoint.checkpoint_digest) return;
+    if (busy || statusUnavailable || needsAuthorization || !checkpoint?.available || !checkpoint.checkpoint_digest) return;
     setBusy(true); setError(null);
     try {
       await providerRequest(clientId, { operation: "continue", run_id: runId, action_id: actionId, checkpoint_digest: checkpoint.checkpoint_digest });
@@ -43,7 +43,7 @@ export function CheckpointRecoveryControls({ clientId, runId, actionId, connecte
       : checkpoint.reason}</p>
     {checkpoint?.available && <>
       <p className="workspace-note">Recorded charges: {checkpoint.recorded_charge ?? "not yet loaded"} of {checkpoint.original_ceiling ?? "the original budget"} credits.</p>
-      {needsAuthorization ? <>
+      {statusUnavailable ? <p>Check provider connection status before continuing. The saved responses remain intact.</p> : needsAuthorization ? <>
         <h4>1. Authorize recovery</h4>
         {!sessionConnected && <p>Open AI providers to connect a session with the original model. {checkpoint.maximum_replacement_ceiling && `A replacement key must have a cap of ${checkpoint.maximum_replacement_ceiling} credits or less.`}</p>}
         {sessionConnected && <RecoveryAuthorization clientId={clientId} runId={runId} actionId={actionId} connected onConfirmed={async () => { focusAfterAuthorization.current = true; await refresh(); }} />}

@@ -173,6 +173,7 @@ def tick_agent_runs(
     runnable = deps.agent_runs.list_runnable_agent_runs(
         client_id=client_id,
         limit=max(1, min(100, int(payload.max_runs))),
+        exclude_session_runs=True,
     )
     if any(
         str(run.get("principal_type") or "") == "external_agent" for run in runnable

@@ -23,13 +23,19 @@ def _create_client(deps) -> None:
     deps.clients.create_client(client_id="client-a", name="Client A")
 
 
-def _create_run(deps, *, status: str = "running", run_mode: str = "auto_execute_safe"):
+def _create_run(
+    deps,
+    *,
+    status: str = "running",
+    run_mode: str = "auto_execute_safe",
+    objective=None,
+):
     return deps.agent_runs.create_agent_run(
         client_id="client-a",
         brand_id=None,
         product_id=None,
         experiment_id=None,
-        objective={},
+        objective=objective or {},
         allowed_capabilities=["freeze_retrieval_protocol"],
         capability_versions={},
         budgets={"max_actions": 5},
@@ -108,3 +114,40 @@ def test_worker_tick_skips_plan_only_runs(tmp_path):
     )
     assert summary["runs_considered"] == 0
     assert summary["runs_processed"] == 0
+
+
+def test_background_filter_preserves_missing_and_null_bindings_before_limit(tmp_path):
+    set_database_path(tmp_path / "worker-selection.db")
+    init_db()
+    deps = default_deps()
+    _create_client(deps)
+    session = _create_run(
+        deps, objective={"provider_connection": {"connection_id": "session-only"}}
+    )
+    null = _create_run(deps, objective={"provider_connection": None})
+    missing = _create_run(deps)
+    from infrastructure.db.core.connection import get_connection
+
+    conn = get_connection()
+    for index, run in enumerate((session, null, missing)):
+        conn.execute(
+            "UPDATE agent_runs SET updated_at=? WHERE id=?",
+            (f"2000-01-0{index + 1}", run["id"]),
+        )
+    conn.commit()
+    assert [
+        r["id"]
+        for r in deps.agent_runs.list_runnable_agent_runs(client_id="client-a", limit=1)
+    ] == [session["id"]]
+    assert [
+        r["id"]
+        for r in deps.agent_runs.list_runnable_agent_runs(
+            client_id="client-a", limit=1, exclude_session_runs=True
+        )
+    ] == [null["id"]]
+    assert [
+        r["id"]
+        for r in deps.agent_runs.list_runnable_agent_runs(
+            client_id="client-a", limit=2, exclude_session_runs=True
+        )
+    ] == [null["id"], missing["id"]]

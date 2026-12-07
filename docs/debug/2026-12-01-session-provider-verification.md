@@ -2,6 +2,10 @@
 
 Status: supplementary evidence; Phase 2 live acceptance remains open.
 
+This dated report describes the original `page_session` retention policy.
+Explicit `until_expiry` demo connections now have a separate lifecycle; see the
+[current deployment contract](../deployment.md#openrouter-session-demo-2026-12-01).
+
 This slice adds AI providers to the account area, OAuth PKCE connection to
 OpenRouter, the user's available text models, and explicit model selection for
 new Home plans. Direct OpenAI session connections are outside this slice.

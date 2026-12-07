@@ -14,12 +14,13 @@ export async function POST(request: Request) {
   catch { return NextResponse.json({ detail: "Invalid provider request" }, { status: 400, headers }); }
   const operation = typeof body.operation === "string" ? body.operation : "";
   const fields = operations[operation];
-  if (!fields || Object.keys(body).some((key) => !["operation", "client_id", ...fields].includes(key)) || fields.some((key) => typeof body[key] !== "string" || String(body[key]).length > 2048)) return NextResponse.json({ detail: "Invalid provider operation" }, { status: 400, headers });
+  const optional = operation === "begin" && body.retention !== undefined ? ["retention"] : [];
+  if (!fields || Object.keys(body).some((key) => !["operation", "client_id", ...fields, ...optional].includes(key)) || [...fields, ...optional].some((key) => typeof body[key] !== "string" || String(body[key]).length > 2048) || (optional.length && !["page_session", "until_expiry"].includes(String(body.retention)))) return NextResponse.json({ detail: "Invalid provider operation" }, { status: 400, headers });
   const identity = providerIdentity();
   if (!identity && operation !== "forget") return NextResponse.json({ detail: "Authentication required" }, { status: 401, headers });
   const tenant = typeof body.client_id === "string" ? body.client_id.trim() : "";
   if (!tenant && operation !== "forget") return NextResponse.json({ detail: "Select a tenant" }, { status: 400, headers });
-  const payload = Object.fromEntries([...["operation"], ...fields].map((key) => [key, String(body[key])]));
+  const payload = Object.fromEntries(["operation", ...fields, ...optional].map((key) => [key, String(body[key])]));
   try {
     const response = await providerUpstream(operation === "forget" ? null : identity, tenant, payload);
     const data = await response.json();

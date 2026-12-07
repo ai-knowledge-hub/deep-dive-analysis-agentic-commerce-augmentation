@@ -78,12 +78,13 @@ def store(monkeypatch):
     return manager, clock, usage
 
 
-def connect(store, owner=OWNER):
+def connect(store, owner=OWNER, *, retention="page_session"):
     manager = store[0]
     start = manager.begin(
         owner=owner,
         callback="http://localhost:3091/api/ai-providers/callback",
         ceiling="5",
+        retention=retention,
     )
     query = parse_qs(urlparse(start["authorization_url"]).query)
     result = manager.complete(
@@ -305,9 +306,9 @@ def test_oauth_callback_tenant_is_in_the_path_not_a_discardable_query(session_ap
     assert query["state"] and query["limit"] == ["5"]
 
 
-def _new_session_run(session_api):
+def _new_session_run(session_api, *, retention="page_session"):
     client, deps, store = session_api
-    connected, _ = connect(store)
+    connected, _ = connect(store, retention=retention)
     experiment(deps)
     # The bind digest covers only the opaque reference, not the workspace body.
     raw = json.dumps(
@@ -371,7 +372,9 @@ def test_expired_connection_blocks_before_claim_or_approval_consumption(session_
     approve_first(client, run, action)
     store[1][0] += 121
     with pytest.raises(AgentRuntimeError):
-        default_runtime(deps).step_once(run_id=run["id"], user_id=USER)
+        default_runtime(deps).step_once(
+            run_id=run["id"], user_id=USER, provider_owner=OWNER
+        )
     assert (
         deps.agent_actions.get_agent_action(action_id=action["id"])["status"]
         == "approved"
@@ -445,16 +448,38 @@ def test_session_runtime_uses_pinned_credentials_and_keeps_receipts(
     assert len(calls) == 1
 
 
-def test_legacy_run_is_not_rebound_when_a_session_is_connected(session_api):
+def test_legacy_run_is_not_rebound_when_a_session_is_connected(
+    session_api, monkeypatch
+):
     client, deps, store = session_api
-    _, _, run, _ = supervised_run((client, deps))
-    connect(store)
+    _, _, run, action = supervised_run((client, deps))
+    connect(store, retention="until_expiry")
+    store[1][0] += 121
     assert require_run_provider(deps, run) is None
     assert (
         deps.provider_usage.get_budget_declaration(
             tenant_id=TENANT, workflow_id=run["id"]
         )
         is None
+    )
+    from api.routes import agent_runs_control
+
+    monkeypatch.setitem(
+        app.dependency_overrides, agent_runs_control._deps, lambda: deps
+    )
+    monkeypatch.setattr(
+        "application.services.agent_runtime.runtime.execute_capability",
+        lambda **kw: {"snapshot_version": 1, "status": "frozen"},
+    )
+    approve_first(client, run, action)
+    response = client.post(
+        f"/agent-runs/{run['id']}/step", json={"client_id": TENANT, "user_id": USER}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["action"]["status"] == "executed"
+    assert store[0].state(owner=OWNER)["connected"]
+    assert (
+        not get_connection().execute("SELECT 1 FROM provider_usage_requests").fetchone()
     )
 
 
@@ -493,10 +518,11 @@ def test_mutable_run_cannot_replace_immutable_reviewed_connection(
         require_run_provider(deps, {**run, "objective": objective})
 
 
+@pytest.mark.parametrize("retention", ["page_session", "until_expiry"])
 def test_disconnect_between_calls_prevents_fallback_to_cached_platform_key(
-    store, monkeypatch
+    store, monkeypatch, retention
 ):
-    connected, _ = connect(store)
+    connected, _ = connect(store, retention=retention)
     binding = store[0].binding(owner=OWNER, identity=connected["connection_id"])
     client = OpenRouterLLMClient(OpenRouterConfig(api_key="platform-key"))
     sent = []
@@ -606,10 +632,13 @@ def test_exact_step_id_cannot_claim_a_different_approved_action(session_api):
     )
 
 
-def test_revocation_during_budget_read_stops_dispatch(session_api, monkeypatch):
+@pytest.mark.parametrize("retention", ["page_session", "until_expiry"])
+def test_revocation_during_budget_read_stops_dispatch(
+    session_api, monkeypatch, retention
+):
     from shared.provider_usage import observe_provider_usage
 
-    _, deps, store, run, _ = _new_session_run(session_api)
+    _, deps, store, run, _ = _new_session_run(session_api, retention=retention)
     from application.services.provider_connections import run_provider_scope
 
     events, calls = [], []
@@ -674,7 +703,9 @@ def test_failed_budget_enrollment_can_retry_without_recreating_the_run(
         is None
     )
     with pytest.raises(AgentRuntimeError):
-        default_runtime(deps).step_once(run_id=run["id"], user_id=USER)
+        default_runtime(deps).step_once(
+            run_id=run["id"], user_id=USER, provider_owner=OWNER
+        )
     monkeypatch.setattr(provider_accounting, "read_key_budget", metadata)
     body, headers = signed({"operation": "enroll", "run_id": run["id"]})
     response = client.post("/provider-sessions", content=body, headers=headers)

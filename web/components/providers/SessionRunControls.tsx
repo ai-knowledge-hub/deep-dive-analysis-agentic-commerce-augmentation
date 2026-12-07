@@ -41,9 +41,10 @@ function ConnectedRunControls({ run, actions, onRefresh }: { run: AgentRun; acti
   }
   return <section className="workspace-session-execution" aria-label="Session model access">
     {currentAction && <h3>Action {currentAction.sequence}: {workspaceActionLabel(currentAction.capability_name)}</h3>}
-    <p className="workspace-note">Reviewed model: {binding.model}. {connected ? "Session connected." : provider?.session.connected ? "Provider connected; this run needs recovery authorization." : "Connect AI providers to authorize model access. Paid work is stopped."}</p>
+    <p className="workspace-note">Reviewed model: {binding.model}. {provider?.statusUnavailable ? "Connection status is unavailable. Paid work is stopped until access is verified." : connected ? "Session connected." : provider?.session.connected ? "Provider connected; this run needs recovery authorization." : "Connect AI providers to authorize model access. Paid work is stopped."}</p>
+    {provider?.statusUnavailable && <button className="button" type="button" disabled={provider.busy} onClick={() => void provider.refresh?.()}>Retry connection status</button>}
     {["paused", "failed"].includes(run.status ?? "") && actions.filter((a) => a.capability_name === "freeze_retrieval_protocol" && ["executing", "failed"].includes(a.status ?? "")).map((a) =>
-      <CheckpointRecoveryControls key={`${clientId}:${run.id}:${a.id}:${provider?.session.connection_id ?? "none"}`} clientId={clientId} runId={run.id} actionId={a.id} connected={Boolean(connected)} sessionConnected={Boolean(provider?.session.connected)} onRefresh={refreshAccess} />)}
+      <CheckpointRecoveryControls key={`${clientId}:${run.id}:${a.id}:${provider?.session.connection_id ?? "none"}`} clientId={clientId} runId={run.id} actionId={a.id} connected={Boolean(connected)} sessionConnected={Boolean(provider?.session.connected)} statusUnavailable={provider?.statusUnavailable} onRefresh={refreshAccess} />)}
     {actions.every((item) => item.status === "proposed") && <><p>Verify the credit budget for this run before approving actions. This also retries a temporary setup failure.</p><button type="button" disabled={!connected || busy || budgetVerified} onClick={async () => {
       setBusy(true); setError(null);
       try { await providerRequest(clientId, { operation: "enroll", run_id: run.id }); setBudgetVerified(true); }

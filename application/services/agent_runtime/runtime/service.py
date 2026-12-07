@@ -95,10 +95,10 @@ class AgentRuntimeService:
         user_id: Optional[str],
         expected_action_id=None,
         checkpoint_digest=None,
+        provider_owner: tuple[str, str, str] | None = None,
     ) -> RuntimeResult:
         run = self._require_run(run_id)
-        if checkpoint_digest is None:
-            require_step_access(self._deps, run)
+        require_step_access(self._deps, run, provider_owner, checkpoint_digest)
 
         lock_token = str(uuid.uuid4())
         acquired = self._deps.agent_runs.acquire_run_lock(
@@ -139,7 +139,7 @@ class AgentRuntimeService:
             stop = apply_stopping_condition(deps=self._deps, run=run)
             if stop:
                 raise NoApprovedActionError(stop.note)
-            require_step_access(self._deps, run)
+            require_step_access(self._deps, run, provider_owner)
             action = (
                 self._deps.agent_actions.get_agent_action(
                     action_id=expected_action_id, client_id=run["client_id"]

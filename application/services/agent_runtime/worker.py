@@ -53,6 +53,7 @@ class AgentRuntimeWorkerService:
         runnable = self._deps.agent_runs.list_runnable_agent_runs(
             client_id=client_id,
             limit=max_runs,
+            exclude_session_runs=True,
         )
         run_results: List[AgentWorkerRunResult] = []
 

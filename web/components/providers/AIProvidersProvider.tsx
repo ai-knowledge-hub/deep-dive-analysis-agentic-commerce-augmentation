@@ -6,6 +6,7 @@ import { Providers, providerRequest, type ProviderSession } from "./AIProvidersC
 import { providerConnectionError } from "../../lib/providerConnectionErrors";
 
 function forget(session: ProviderSession) {
+  if (session.retention === "until_expiry") return;
   if (!session.connection_id || !session.disconnect_token) return;
   const body = JSON.stringify({ operation: "forget", connection_id: session.connection_id, token: session.disconnect_token });
   if (typeof navigator.sendBeacon === "function") navigator.sendBeacon("/api/ai-providers", new Blob([body], { type: "application/json" }));
@@ -18,6 +19,7 @@ export function AIProvidersProvider({ children }: { children: React.ReactNode })
   const [session, setSession] = useState<ProviderSession>({ connected: false });
   const [sessionScope, setSessionScope] = useState(scope);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const [statusUnavailable, setStatusUnavailable] = useState(false);
   const epoch = useRef(0), version = useRef(0), busyRef = useRef(false);
   const current = useRef<ProviderSession>({ connected: false });
   const popup = useRef<Window | null>(null);
@@ -28,12 +30,13 @@ export function AIProvidersProvider({ children }: { children: React.ReactNode })
     if (!quiet) { busyRef.current = true; setBusy(true); setError(null); }
     try {
       const value = await providerRequest(clientId, payload);
-      if (epoch.current === generation && version.current === request) setCurrent(value);
+      if (epoch.current === generation && version.current === request) { setCurrent(value); setStatusUnavailable(false); setError(null); }
       return value;
     } catch (reason) {
       if (epoch.current === generation && version.current === request) {
         setError(reason instanceof Error ? reason.message : "Provider connection unavailable");
-        if (quiet) { forget(current.current); setCurrent({ connected: false }); }
+        // Failure to observe access is not an instruction to revoke it.
+        setStatusUnavailable(true);
       }
       return null;
     } finally { if (epoch.current === generation && !quiet) { busyRef.current = false; setBusy(false); } }
@@ -41,7 +44,7 @@ export function AIProvidersProvider({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (window.location.pathname.startsWith("/ai-providers/connected")) return;
-    epoch.current += 1; setSessionScope(scope); setCurrent({ connected: false }); setError(null); busyRef.current = false; setBusy(false);
+    epoch.current += 1; setSessionScope(scope); setCurrent({ connected: false }); setError(null); setStatusUnavailable(false); busyRef.current = false; setBusy(false);
     if (user?.id && clientId) void perform({ operation: "state" }, true);
     const pagehide = () => forget(current.current);
     window.addEventListener("pagehide", pagehide);
@@ -49,12 +52,15 @@ export function AIProvidersProvider({ children }: { children: React.ReactNode })
   }, [scope, user?.id, clientId, perform, setCurrent]);
 
   useEffect(() => {
-    if (!session.connected) return;
-    const heartbeat = () => { if (!busyRef.current && document.visibilityState === "visible") void perform({ operation: "heartbeat" }, true); };
-    const timer = window.setInterval(heartbeat, 30000);
-    document.addEventListener("visibilitychange", heartbeat);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", heartbeat); };
-  }, [session.connected, perform]);
+    if (!user?.id || !clientId || window.location.pathname.startsWith("/ai-providers/connected")) return;
+    const refresh = () => {
+      if (!busyRef.current && document.visibilityState === "visible") void perform({ operation: current.current.retention === "until_expiry" || !current.current.connected ? "state" : "heartbeat" }, true);
+    };
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); window.removeEventListener("pageshow", refresh); };
+  }, [user?.id, clientId, perform]);
 
   useEffect(() => {
     function received(event: MessageEvent) {
@@ -82,7 +88,7 @@ export function AIProvidersProvider({ children }: { children: React.ReactNode })
     busyRef.current = true; setBusy(true); setError(null);
     const generation = epoch.current;
     try {
-      const result = await providerRequest(clientId, { operation: "begin", ceiling });
+      const result = await providerRequest(clientId, { operation: "begin", ceiling, retention: "until_expiry" });
       if (epoch.current !== generation) return;
       const target = new URL(result.authorization_url);
       if (target.origin !== "https://openrouter.ai" || target.pathname !== "/auth") throw new Error("Invalid provider authorization address");
@@ -92,7 +98,8 @@ export function AIProvidersProvider({ children }: { children: React.ReactNode })
     }
   }
 
-  return <Providers.Provider value={{ session: sessionScope === scope ? session : { connected: false }, busy, error, connect,
+  return <Providers.Provider value={{ session: sessionScope === scope ? { ...session, connected: session.connected && !statusUnavailable } : { connected: false }, busy, error, statusUnavailable, connect,
+    refresh: async () => { if (!busyRef.current) await perform({ operation: "state" }); },
     select: async (model) => { if (!busyRef.current) await perform({ operation: "select", model }); },
     disconnect: async () => { if (!busyRef.current) await perform({ operation: "disconnect" }); } }}>{children}</Providers.Provider>;
 }

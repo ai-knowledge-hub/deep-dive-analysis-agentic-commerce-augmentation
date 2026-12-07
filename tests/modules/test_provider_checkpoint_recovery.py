@@ -32,7 +32,12 @@ def operation(client, run, action, op="step", **extra):
 
 @pytest.fixture
 def pending(session_api, monkeypatch, request):
-    client, deps, connection, run, _ = _new_session_run(session_api)
+    client, deps, connection, run, _ = _new_session_run(
+        session_api,
+        retention=getattr(request, "param", None)
+        if getattr(request, "param", None) == "until_expiry"
+        else "page_session",
+    )
     repeated_delay = getattr(request, "param", None) == "repeated_delay"
     if repeated_delay:
         experiment = deps.experiments.get_experiment(
