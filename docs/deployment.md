@@ -144,6 +144,13 @@ metrics. The web BFF reuses separate `OPERATOR_BFF_SIGNING_SECRET` and
 `OPERATOR_COMMAND_BFF_SIGNING_SECRET` with its own body-bound audience. No new
 provider credentials are required. [Pilot implementation and local example](merchant-diagnostic-pilot.md#measurement-contract-and-implementation).
 
+Guided capture adds optional provenance and input-context fields inside the
+existing JSON records; no further migration is needed. Deploy the updated API
+before the web app. Older APIs reject the new fields; older readers can display
+existing captures, and omitted new fields preserve historical retry hashes.
+Text exports now include full captured prompts, responses and notes: review
+private information before sharing an export.
+
 ### Learning observation migration
 
 Apply migration **066** after 065, before deploying the repaired belief writer.
@@ -171,6 +178,47 @@ additive: existing records and USD estimate budgets are retained, existing runs
 remain unenrolled, and old usage rows keep null credential/checkpoint fields.
 It does not backfill or certify the saved pilot. Apply and test migrations on a
 disposable database before normal rollout.
+
+Checkpointed billing recovery additionally requires migration 068 and matching
+API/worker code. Quiesce execution, back up the database, test the migration on
+a disposable copy, then deploy the API before the web controls. The additive
+tables hold private model response text and immutable continuation evidence;
+apply the same access restrictions as the source evidence database. Each
+response is bounded to 128 KiB, with 200 requests and 8 MiB per effect.
+
+Recovery initially covers session-connected `freeze_retrieval_protocol` only.
+After a settled paid response, delayed cumulative billing pauses the run with
+the same executing action and started effect. **Confirm and continue saved
+action** binds the exact checkpoint, revalidates approval, tenant membership,
+experiment/query definition, execution lease, original session and budget, and
+replays saved responses without transport or another charge record. New model
+requests still pass normal budget admission. Retrieval snapshots and the frozen
+version commit together under a final authority/definition check. Ordinary
+start/resume cannot bypass the checkpoint; cancellation remains available.
+
+Already-frozen evidence follows the existing reuse path and creates no paid
+response checkpoint. If saving a response checkpoint fails, retain its billing
+observation independently; execution and replay remain blocked.
+
+To abandon a saved wait, request **Cancel this run** and confirm the exact
+cancellation proposal. Admission requires a complete, unconsumed wait, settled
+non-BYOK responses, no retrieval writes, no run lease and no unrelated executing
+or unresolved work. The final transaction rechecks this proof and records the
+action as failed and its effect as unresolved (`checkpoint_abandoned`), together
+with the cancellation receipt. Paid evidence and approvals remain intact.
+Expired session credentials or original action approval do not prevent this new
+human cancellation decision. Abandonment certifies neither effect success nor a
+refund or sealed budget outcome. Ordinary in-flight cancellation guards remain.
+
+Unknown charges, missing or corrupt responses, changed inputs or authority,
+expired credentials and terminal runs block continuation. A SQLite checkpoint
+survives reopening storage; session credentials remain process-local and are
+lost on backend restart or disconnection. This does not rebind a run to a new
+key, revive a failed effect, or repair a crash after a snapshot commit but before
+its completion receipt. Older paid runs have no response-text backfill. Keep
+migration 068 during rollback and stop execution of checkpoint-paused runs until
+all writers support recovery. The journal is durable; this change introduces
+no evidence deletion or retention-policy override.
 
 Use a fresh dedicated execution key from an isolated OpenRouter workspace
 without upstream BYOK credentials. Require a finite non-resetting cap and zero

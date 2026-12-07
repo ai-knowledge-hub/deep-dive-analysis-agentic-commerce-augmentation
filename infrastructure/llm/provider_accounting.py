@@ -6,6 +6,9 @@ from domain.workflow.provider_budget import declaration_credit_only
 
 
 class OpenRouterAccountingAdapter:
+    def read_budget_evidence(self, *, credentials):
+        return read_key_budget(credentials["api_key"])
+
     def get_enrollment(self, *, store, tenant_id, workflow_id, binding):
         if binding["provider"] != "openrouter":
             raise ValueError("This accounting adapter cannot verify another provider")

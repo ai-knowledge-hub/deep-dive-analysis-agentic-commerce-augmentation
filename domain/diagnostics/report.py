@@ -237,6 +237,28 @@ def render_text(report):
                     if o["cost_amount"] is not None
                     else "Cost: unknown."
                 )
+                lines += [
+                    "Observed at: " + o["occurred_at"],
+                    "Conditions (operator supplied): " + _quoted(o["conditions"]),
+                    "Captured response or failure note: " + _quoted(o["response"]),
+                ]
+                provenance = o.get("provenance")
+                if provenance:
+                    lines += [
+                        "Review: operator-recorded confirmation; not independent attestation.",
+                        "Actual prompt: " + _quoted(provenance["prompt"])
+                        if provenance["prompt"] is not None
+                        else "Prompt unavailable: "
+                        + _quoted(provenance["prompt_unavailable_reason"]),
+                        "Conversation reference: "
+                        + _quoted(provenance["conversation_url"]),
+                        "Presentation note: "
+                        + _quoted(provenance["presentation_note"]),
+                    ]
+                else:
+                    lines.append(
+                        "Prompt provenance and review confirmation: not recorded (legacy capture)."
+                    )
                 for stage in STAGES:
                     f = o["findings"][stage]
                     lines.append(

@@ -140,15 +140,30 @@ def test_unreconciled_counters_stop_with_a_retained_safe_cause(
 
     client, deps, run, action, state = setup_research(session_api, monkeypatch, counter)
     response = step(client, run, action)
-    assert response.status_code == 409
     if counter_mode == "behind":
-        assert "Execution blocked: provider billing evidence is pending" in response.text
+        assert response.status_code == 200 and response.json()["status"] == "paused"
+        assert "Paid responses are checkpointed" in response.text
         assert "Research failed" not in response.text
-        effect = get_connection().execute(
-            "SELECT error_code FROM approval_effect_executions"
-        ).fetchone()
-        assert effect[0] == "provider_accounting_pending"
+        effect = (
+            get_connection()
+            .execute("SELECT status,error_code FROM approval_effect_executions")
+            .fetchone()
+        )
+        assert tuple(effect) == ("started", None)
+        assert (
+            get_connection()
+            .execute("SELECT count(*) FROM provider_response_checkpoints")
+            .fetchone()[0]
+            == 1
+        )
+        assert (
+            get_connection()
+            .execute("SELECT count(*) FROM provider_checkpoint_waits")
+            .fetchone()[0]
+            == 1
+        )
     else:
+        assert response.status_code == 409
         assert code in response.text
     assert state["posts"] == 1
     conn = get_connection()
@@ -160,10 +175,13 @@ def test_unreconciled_counters_stop_with_a_retained_safe_cause(
             "SELECT record_json FROM replay_records WHERE run_type='conversation.research'"
         )
     ]
-    assert any(
-        (r["outputs"].get("research_failure") or {}).get("code") == code
-        for r in records
-    )
+    if counter_mode == "behind":
+        assert not records  # Incomplete research is not a completed replay result.
+    else:
+        assert any(
+            (r["outputs"].get("research_failure") or {}).get("code") == code
+            for r in records
+        )
     assert KEY not in response.text and KEY not in json.dumps(records)
     assert (
         deps.provider_usage.get_budget_declaration(

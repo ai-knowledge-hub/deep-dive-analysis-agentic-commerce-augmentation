@@ -34,7 +34,7 @@ class RequestObservation:
     call_id: str
     settled: bool = False
 
-    def response(self, usage: ModelUsage):
+    def response(self, usage: ModelUsage, *, checkpoint=None):
         if type(usage) is not ModelUsage:
             raise ValueError("A normalized model usage observation is required")
         if usage.provider != self.request.provider or usage.unit != self.request.unit:
@@ -52,7 +52,11 @@ class RequestObservation:
         # A failed settlement must remain durably unknown, never overwritten.
         self.settled = True
         if self.sink is not None:
-            self.sink.settle(call_id=self.call_id, usage=usage)
+            self.sink.settle(
+                call_id=self.call_id,
+                usage=usage,
+                **({"checkpoint": checkpoint} if checkpoint is not None else {}),
+            )
 
 
 @contextmanager

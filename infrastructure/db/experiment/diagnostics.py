@@ -194,7 +194,9 @@ def record_diagnostic_observation(
         protocol = _get_protocol(conn, client_id, experiment_id, protocol_id)
         if not protocol:
             raise LookupError("Diagnostic protocol not found")
-        payload = validate_observation(protocol["definition"], observation)
+        payload = validate_observation(
+            protocol["definition"], observation, protocol_id=protocol["id"]
+        )
         identity = digest(
             [
                 client_id,

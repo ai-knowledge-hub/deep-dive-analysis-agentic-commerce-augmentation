@@ -13,6 +13,7 @@ from shared.llm.openrouter_accounting import openrouter_request
 from shared.llm.openrouter_budget import credential_fingerprint, read_key_budget
 from shared.llm.session_scope import session_credentials
 from domain.workflow.provider_errors import ProviderSessionUnavailable
+from shared.llm.response_checkpoint import response_checkpoint
 
 OPENROUTER_API_BASE = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -93,10 +94,18 @@ class OpenRouterLLMClient(LLMClient):
             require_current_session()
             return read_key_budget(config.api_key)
 
+        checkpoint = response_checkpoint()
+        ordinal = None
+        if checkpoint is not None:
+            require_current_session()
+            ordinal, saved = checkpoint.next(payload)
+            if saved is not None:
+                return saved["content"]
         with openrouter_request(
             payload,
             credential_fingerprint=credential_fingerprint(config.api_key),
             read_budget=read_budget,
+            request_ordinal=ordinal,
         ) as observation:
             # Budget inspection can block on the network. Recheck a session
             # revoked during that inspection immediately before dispatch.
@@ -124,7 +133,28 @@ class OpenRouterLLMClient(LLMClient):
                 raise ValueError("OpenRouter returned an invalid response.") from None
             # Persist usage before model content is decoded or domain work can
             # fail. Model-authored text is never an accounting source.
-            observation.response(data, outcome="response")
+            saved_response = None
+            if checkpoint is not None:
+                try:
+                    choices = data.get("choices") or []
+                    content = (
+                        choices[0].get("message", {}).get("content") if choices else ""
+                    )
+                    content = "" if content is None else content
+                    valid = type(content) is str and len(content.encode()) <= 131072
+                except (AttributeError, TypeError, IndexError, UnicodeError):
+                    valid = False
+                if not valid:
+                    observation.response(data, outcome="response")
+                    raise ValueError(
+                        "Paid response could not be checkpointed; do not repeat it"
+                    )
+                saved_response = {"content": content, "ordinal": ordinal}
+            observation.response(
+                data,
+                outcome="response",
+                checkpoint=saved_response,
+            )
         choices = data.get("choices") or []
         if not choices:
             return ""

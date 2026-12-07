@@ -33,12 +33,20 @@ from infrastructure.db.agent.operator_command_integrity import (
     _require_run_fence,
     _require_snapshot_digest,
 )
-from infrastructure.db.agent.operator_reconciliations import commit_reconciliation, verify_reconciliation_receipt
-from infrastructure.db.agent.operator_retries import active_retry_source_ids, commit_retry, verify_retry_receipt
+from infrastructure.db.agent.operator_reconciliations import (
+    commit_reconciliation,
+    verify_reconciliation_receipt,
+)
+from infrastructure.db.agent.operator_retries import (
+    active_retry_source_ids,
+    commit_retry,
+    verify_retry_receipt,
+)
 from infrastructure.db.agent.operator_action_reviews import (
     commit_review,
     verify_review_receipt,
 )
+from infrastructure.db.agent.provider_checkpoints import abandon_waits
 
 
 def create_proposal(
@@ -413,6 +421,22 @@ def _commit_command(
             else "paused"
         )
         _require_active_principal(conn, proposal)
+        abandonments = (
+            current_preflight.get("checkpoint_abandonments", []) if cancel else []
+        )
+        if abandonments:
+            try:
+                abandon_waits(
+                    conn,
+                    tenant_id=proposal["tenant_id"],
+                    workflow_id=proposal["run_id"],
+                    confirmations=abandonments,
+                )
+            except (ValueError, KeyError):
+                raise OperatorCommandConflictError(
+                    "checkpoint_changed",
+                    "The saved wait changed; request a fresh cancellation proposal.",
+                ) from None
         updated = conn.execute(
             """
             UPDATE agent_runs
@@ -445,6 +469,7 @@ def _commit_command(
         lifecycle_event_id = str(uuid.uuid4())
         completed_at = datetime.now(timezone.utc).isoformat()
         anchors = {
+            **({"checkpoint_abandonments": abandonments} if abandonments else {}),
             "proposal_contract": proposal["contract"],
             "proposal_id": proposal["proposal_id"],
             "proposal_digest": proposal["proposal_digest"],

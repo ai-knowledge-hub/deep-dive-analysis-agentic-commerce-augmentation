@@ -96,3 +96,16 @@ it("does not render an arbitrary callback reason as error text", () => {
   expect(providerConnectionReason("private-code")).toBe("connection_rejected");
   expect(providerConnectionError("private-code")).not.toContain("private-code");
 });
+
+it("accepts the real loopback host while rejecting cross-site and forwarded-host substitution", async () => {
+  const call = (headers: Record<string, string>) => POST(new Request("http://localhost:18752/api/ai-providers", {
+    method: "POST", headers, body: JSON.stringify({ operation: "state", client_id: "tenant" }),
+  }));
+  expect((await call({ Host: "127.0.0.1:18752", Origin: "http://127.0.0.1:18752" })).status).toBe(200);
+  vi.mocked(fetch).mockClear();
+  expect((await call({ Host: "merchant.example", Origin: "https://attacker.example", "X-Forwarded-Host": "attacker.example" })).status).toBe(403);
+  expect((await call({ Host: "merchant.example", Origin: "https://merchant.example" })).status).toBe(403);
+  expect((await call({ Host: "127.0.0.1:18752" })).status).toBe(403);
+  expect((await call({ Host: "127.0.0.1:18752", Origin: "http://127.0.0.1:18752", "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+  expect(fetch).not.toHaveBeenCalled();
+});

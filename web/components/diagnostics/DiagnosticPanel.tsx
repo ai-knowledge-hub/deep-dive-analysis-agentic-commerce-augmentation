@@ -38,9 +38,10 @@ function ScopedDiagnosticPanel({ clientId, experimentId }: Props) {
       const saved = await diagnosticRequest<{ protocol?: { id: string } }>(clientId, experimentId, payload);
       const protocolId = payload.operation === "freeze" ? saved.protocol?.id : payload.protocol_id;
       const fresh = await diagnosticRequest<DiagnosticState>(clientId, experimentId, { operation: "read", protocol_id: protocolId });
-      if (mounted.current && ticket === requestSerial.current) { setState(fresh); setNotice(message); }
+      if (mounted.current && ticket === requestSerial.current) { setState(fresh); setNotice(message); return true; }
     } catch (e) { if (mounted.current && ticket === requestSerial.current) setError(e instanceof Error ? e.message : "Diagnostic capture failed."); }
     finally { if (mounted.current && ticket === requestSerial.current) setBusy(false); }
+    return false;
   }
   async function refresh(protocolId?: string) {
     const ticket = ++requestSerial.current;
@@ -65,9 +66,9 @@ function ScopedDiagnosticPanel({ clientId, experimentId }: Props) {
     {!state && !error && <p role="status">Loading diagnostic…</p>}
     {state && <>
       {state.versions.length > 0 && <label>Diagnostic version <select aria-label="Diagnostic version" disabled={busy} value={state.report?.protocol.id ?? ""} onChange={(e) => void refresh(e.target.value)}>{state.versions.map((v) => <option key={v.id} value={v.id}>Version {v.version} · {v.phase} · {new Date(v.created_at).toLocaleString()}</option>)}</select></label>}
-      {state.report ? <><DiagnosticReportView report={state.report} /><button type="button" onClick={download}>Download diagnostic report</button>
-        {state.can_record && <DiagnosticObservationForm key={state.report.protocol.id} protocol={state.report.protocol} busy={busy}
-          onSave={(observation: DiagnosticObservation["observation"]) => void save({ operation: "observe", protocol_id: state.report!.protocol.id, observation }, "Observation saved.")} />}
+      {state.report ? <><DiagnosticReportView report={state.report} /><p>The text export includes full captured prompts, responses and notes.</p><button type="button" onClick={download}>Download diagnostic report</button>
+        {state.can_record && <DiagnosticObservationForm key={state.report.protocol.id} report={state.report} busy={busy}
+          onSave={(observation: DiagnosticObservation["observation"]) => save({ operation: "observe", protocol_id: state.report!.protocol.id, observation }, "Observation saved.")} />}
       </> : <p>No diagnostic is frozen for {state.setup.product_name} yet. Choose current and proposed variants, buyer tasks and source references below.</p>}
       {!state.can_record ? <p>Operator access is required to record diagnostic evidence.</p> : state.setup.variants.length < 2 ? <p>Create a control and a candidate representation in this experiment before freezing the diagnostic.</p>
         : <DiagnosticProtocolForm key={state.report?.protocol.id ?? "new"} state={state} busy={busy}

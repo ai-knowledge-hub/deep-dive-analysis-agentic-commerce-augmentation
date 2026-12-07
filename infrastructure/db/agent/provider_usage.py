@@ -8,6 +8,7 @@ from domain.workflow.provider_usage import summarize_charges, validate_observati
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
 import infrastructure.db.agent.provider_budget as provider_budget
+import infrastructure.db.agent.provider_checkpoints as _checkpoints
 
 
 MAX_REQUESTS = 1000
@@ -38,6 +39,7 @@ def start_request(
     request_hash,
     credential_fingerprint=None,
     budget_snapshot=None,
+    request_ordinal=None,
 ):
     conn, transaction = _transaction()
     try:
@@ -53,8 +55,8 @@ def start_request(
             """INSERT INTO provider_usage_requests
                (call_id, tenant_id, workflow_id, action_id, execution_id,
                 requested_model, request_hash, lease_token_hash, started_at,
-                credential_fingerprint, budget_observation_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                credential_fingerprint, budget_observation_id, request_ordinal)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 call_id,
                 tenant_id,
@@ -67,6 +69,7 @@ def start_request(
                 _now(),
                 credential_fingerprint,
                 budget_observation_id,
+                request_ordinal,
             ),
         )
         transaction.commit()
@@ -76,7 +79,14 @@ def start_request(
 
 
 def settle_request(
-    *, tenant_id, workflow_id, action_id, execution_id, call_id, observation
+    *,
+    tenant_id,
+    workflow_id,
+    action_id,
+    execution_id,
+    call_id,
+    observation,
+    checkpoint=None,
 ):
     validate_observation(observation)
     payload = json.dumps(
@@ -84,6 +94,7 @@ def settle_request(
     )
     digest = hashlib.sha256(payload.encode()).hexdigest()
     conn, transaction = _transaction()
+    checkpoint_failed = False
     try:
         scope = (call_id, tenant_id, workflow_id, action_id, execution_id)
         request = conn.execute(
@@ -110,10 +121,23 @@ def settle_request(
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (*scope, observation["provider_request_id"], payload, digest, _now()),
             )
+        if checkpoint is not None:
+            response_write = JoinedTransaction(conn, "response_checkpoint")
+            try:
+                _checkpoints.save_response(conn, call_id=call_id, checkpoint=checkpoint)
+                response_write.commit()
+            except Exception:
+                response_write.rollback()
+                checkpoint_failed = True
         transaction.commit()
     except Exception:
         transaction.rollback()
         raise
+    if checkpoint_failed:
+        raise ValueError(
+            "Paid response could not be checkpointed. Billing evidence is retained; "
+            "execution and recovery are blocked."
+        )
 
 
 def get_summary(*, tenant_id: str, workflow_id: str, limit: int = MAX_REQUESTS) -> dict:
@@ -178,3 +202,12 @@ get_budget_policy = provider_budget.get_policy
 get_budget_declaration = provider_budget.get_declaration
 declare_budget = provider_budget.declare_budget
 require_unenrolled_key = provider_budget.require_unenrolled_key
+
+# One store boundary composes response persistence with usage settlement.
+open_checkpoint = _checkpoints.open_checkpoint
+guard_checkpoint = _checkpoints.guard_checkpoint
+read_checkpoint_response = _checkpoints.read_response
+pause_checkpoint = _checkpoints.pause_checkpoint
+checkpoint_state = _checkpoints.checkpoint_state
+checkpoint_abandonment = _checkpoints.abandonment_state
+resume_checkpoint = _checkpoints.resume_checkpoint

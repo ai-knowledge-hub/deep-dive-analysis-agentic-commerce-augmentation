@@ -35,6 +35,9 @@ dev = [
 [tool.uv]
 managed = true
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.ruff]
 required-version = "==0.16.1"
 respect-gitignore = true

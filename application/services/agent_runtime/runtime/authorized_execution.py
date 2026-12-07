@@ -6,11 +6,19 @@ from dataclasses import dataclass
 from typing import Any, Dict
 
 from application.ports.deps import AppDeps
+from application.services.agent_runtime.harness_posture import (
+    HarnessPostureError,
+    validate_harness_memory_policy,
+)
+from application.services.agent_runtime.registry import get_harness_profile
+from application.services.agent_runtime.runtime.errors import AgentRuntimeError
 from application.services.provider_connections import run_provider_scope
 from application.services.agent_runtime.approval_authorization import (
     ExactApprovalAuthorization,
     complete_authorized_effect,
     commit_pre_effect_authorization,
+    validate_exact_action_approval,
+    _authorization_from_effect_start,
 )
 from application.services.agent_runtime.capabilities import (
     CapabilityContext,
@@ -31,6 +39,45 @@ class AuthorizedExecutionState:
     authorization: ExactApprovalAuthorization | None = None
     phase: str = "admission"
     effect_invoked: bool = False
+    resume_execution_id: str | None = None
+
+
+def prepare_authorized_inputs(*, deps, run, action, spec, policy, state):
+    if not spec:
+        raise AgentRuntimeError(
+            f"Unsupported capability: {action.get('capability_name')}"
+        )
+    try:
+        validate_harness_memory_policy(
+            harness_profile=get_harness_profile(run.get("harness_id")) or {},
+            allowed_capabilities=[spec.name],
+        )
+    except HarnessPostureError as exc:
+        raise AgentRuntimeError(str(exc)) from exc
+    action_inputs = dict(action.get("inputs") or {})
+    policy.validate_action_preflight(run=run, action=action, spec=spec)
+    state.authorization = validate_exact_action_approval(
+        deps=deps,
+        run=run,
+        action=action,
+        spec=spec,
+    )
+    inputs = (
+        action_inputs
+        if state.authorization is not None
+        else spec.normalize_inputs(action_inputs)
+    )
+    policy.validate_action_execution(
+        run=run,
+        action=action,
+        spec=spec,
+        inputs=inputs,
+        all_actions=deps.agent_actions.list_agent_actions(
+            agent_run_id=run["id"], limit=500
+        ),
+        approval_authorized=state.authorization is not None,
+    )
+    return inputs
 
 
 def execute_with_exact_authorization(
@@ -45,19 +92,49 @@ def execute_with_exact_authorization(
     state: AuthorizedExecutionState,
 ) -> Dict[str, Any]:
     state.phase = "pre_effect"
-    state.authorization = commit_pre_effect_authorization(
-        deps=deps,
-        run=run,
-        action=action,
-        spec=spec,
-        executable_inputs=inputs,
-        lock_token=lock_token,
-    )
+    if state.resume_execution_id is not None:
+        current = validate_exact_action_approval(
+            deps=deps, run=run, action=action, spec=spec
+        )
+        if current is None:
+            raise CapabilityExecutionError(
+                "Checkpoint continuation requires exact approval"
+            )
+        execution = deps.approval_ledger.get_effect_execution_for_action(
+            action_id=action["id"], tenant_id=run["client_id"], workflow_id=run["id"]
+        )
+        restored = _authorization_from_effect_start(
+            deps=deps, execution=execution or {}
+        )
+        if restored.execution_id != state.resume_execution_id:
+            raise CapabilityExecutionError("Checkpoint effect identity changed")
+        if (
+            current.envelope_digest != restored.envelope_digest
+            or current.authorization_source_digest
+            != restored.authorization_source_digest
+        ):
+            raise CapabilityExecutionError(
+                "Checkpoint authority differs from the original effect"
+            )
+        state.authorization = restored
+    else:
+        state.authorization = commit_pre_effect_authorization(
+            deps=deps,
+            run=run,
+            action=action,
+            spec=spec,
+            executable_inputs=inputs,
+            lock_token=lock_token,
+        )
     state.effect_invoked = True
     with (
         run_provider_scope(deps, run),
         observe_authorized_requests(
-            deps=deps, authorization=state.authorization, lock_token=lock_token
+            deps=deps,
+            authorization=state.authorization,
+            lock_token=lock_token,
+            checkpointed=spec.name == "freeze_retrieval_protocol"
+            and bool((run.get("objective") or {}).get("provider_connection")),
         ),
     ):
         outputs = _invoke_capability(

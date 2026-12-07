@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { boundedProviderBody, providerIdentity, providerUpstream } from "@/lib/server/providerSession";
+import { sameOrigin } from "@/lib/server/sameOrigin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
-const operations: Record<string, string[]> = { state: [], begin: ["ceiling"], select: ["model"], heartbeat: [], disconnect: [], enroll: ["run_id"], step: ["run_id", "action_id"], forget: ["connection_id", "token"] };
+const operations: Record<string, string[]> = { state: [], begin: ["ceiling"], select: ["model"], heartbeat: [], disconnect: [], enroll: ["run_id"], step: ["run_id", "action_id"], checkpoint: ["run_id", "action_id"], continue: ["run_id", "action_id", "checkpoint_digest"], forget: ["connection_id", "token"] };
 
 export async function POST(request: Request) {
-  if (request.headers.get("origin") !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.json({ detail: "Same-origin request required" }, { status: 403, headers });
+  if (!sameOrigin(request, true)) return NextResponse.json({ detail: "Same-origin request required" }, { status: 403, headers });
   let body: Record<string, unknown>;
   try { body = await boundedProviderBody(request); }
   catch { return NextResponse.json({ detail: "Invalid provider request" }, { status: 400, headers }); }

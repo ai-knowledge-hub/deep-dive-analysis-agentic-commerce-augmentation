@@ -13,13 +13,19 @@ export type DiagnosticDefinition = {
   proposed_repair: string; evaluator_version: string; scenarios: DiagnosticScenario[]; sources: DiagnosticSource[];
 };
 export type DiagnosticProtocol = { product_snapshot: { name: string; description: string | null }; variants: Record<string, { id: string; label: string; type: string; payload: Record<string, unknown> }>; id: string; client_id: string; experiment_id: string; version: number; actor_id: string; created_at: string; definition: DiagnosticDefinition };
+export type DiagnosticProvenance = {
+  schema_version: "diagnostic-capture.v1"; protocol_id: string; scenario_id: string; variant_id: string; pair_id: string;
+  prompt: string | null; prompt_unavailable_reason: string | null; conversation_url: string | null;
+  presentation_note: string | null; findings_confirmed: true;
+};
 export type DiagnosticObservation = {
   id: string; actor_id: string; created_at: string;
   observation: {
     scenario_id: string; variant_id: string; pair_id: string; occurred_at: string; attempt_status: string;
     response: string; findings: Record<DiagnosticStage, DiagnosticFinding>; material_unsupported_claims: string[];
     cost_amount: number | null; cost_unit: string | null; source_metric_id: string | null;
-    conditions: { mode: string; capture: string; surface: string; provider: string | null; model: string | null; buyer_context: string; tools: string[]; budget: string };
+    provenance?: DiagnosticProvenance | null;
+    conditions: { mode: string; capture: string; surface: string; provider: string | null; model: string | null; buyer_context: string; tools: string[]; budget: string; input_context?: "supplied_packet" | "live_surface" | "unknown" | null };
   };
 };
 export type DiagnosticComparison = { scenario_id: string; pair_id: string; control: DiagnosticObservation | null; candidate: DiagnosticObservation | null; issues: string[]; reported_improvements: string[]; reported_regressions: string[] };

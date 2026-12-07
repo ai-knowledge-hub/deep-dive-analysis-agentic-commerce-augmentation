@@ -36,6 +36,7 @@ export function DiagnosticReportView({ report }: { report: DiagnosticReport }) {
         {pair.issues.length > 0 && <p>Evidence gaps: {pair.issues.map((issue) => issue.replaceAll("_", " ")).join("; ")}.</p>}
         {(["control", "candidate"] as const).map((side) => {
           const row = pair[side];
+          const provenance = row?.observation.provenance;
           return <section key={side} aria-label={`${side} findings`}><h4>{side === "control" ? "Current / control" : "Proposed / candidate"}</h4>
             {!row ? <p>Unobserved — no recorded attempt.</p> : <>
               <p>Attempt: {row.observation.attempt_status}. Cost: {row.observation.cost_amount === null ? "unknown" : `${row.observation.cost_amount} ${row.observation.cost_unit} (operator supplied)`}.</p>
@@ -43,7 +44,18 @@ export function DiagnosticReportView({ report }: { report: DiagnosticReport }) {
                 const finding = row.observation.findings[stage];
                 return <React.Fragment key={stage}><dt>{stageNames[stage]} — {finding.status}</dt><dd>{finding.reason}{finding.source_ids.length > 0 && <span> · References: {finding.source_ids.map((ref) => p.definition.sources.findIndex((s) => s.id === ref) + 1).join(", ")}</span>}</dd></React.Fragment>;
               })}</dl>
-              <details><summary>Captured response and provenance</summary><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{row.observation.response || "No response available."}</p><p style={{ overflowWrap: "anywhere" }}>Capture {row.id} · Recorded by {row.actor_id} · Observed {row.observation.occurred_at} · Saved {row.created_at}</p><p>Context: {row.observation.conditions.buyer_context}. Tools: {row.observation.conditions.tools.join(", ") || "none recorded"}. Budget: {row.observation.conditions.budget}.</p>{row.observation.source_metric_id && <p>Linked internal metric: {row.observation.source_metric_id}</p>}</details>
+              <details><summary>Captured response and provenance</summary>
+                <p className="diagnostic-capture-text">{row.observation.response || "No response available."}</p>
+                <p style={{ overflowWrap: "anywhere" }}>Capture {row.id} · Recorded by {row.actor_id} · Observed {row.observation.occurred_at} · Saved {row.created_at}</p>
+                <p>Input context: {row.observation.conditions.input_context?.replaceAll("_", " ") ?? "not recorded"}. Context: {row.observation.conditions.buyer_context}. Tools: {row.observation.conditions.tools.join(", ") || "none recorded"}. Budget: {row.observation.conditions.budget}.</p>
+                {provenance ? <>
+                  <p>{provenance.findings_confirmed === true ? "Operator-recorded review confirmation; not independent attestation." : "Review confirmation not recorded."}</p>
+                  <p className="diagnostic-capture-text">{provenance.prompt === null ? `Prompt unavailable: ${provenance.prompt_unavailable_reason}` : `Actual prompt: ${provenance.prompt}`}</p>
+                  <p className="diagnostic-capture-text">Conversation reference: {provenance.conversation_url ?? "not recorded"}</p>
+                  <p className="diagnostic-capture-text">Presentation note: {provenance.presentation_note ?? "not recorded"}</p>
+                </> : <p>Prompt provenance and review confirmation not recorded for this legacy capture.</p>}
+                {row.observation.source_metric_id && <p>Linked internal metric: {row.observation.source_metric_id}</p>}
+              </details>
             </>}
           </section>;
         })}

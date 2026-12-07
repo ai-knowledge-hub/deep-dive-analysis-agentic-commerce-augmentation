@@ -31,6 +31,8 @@ OPERATIONS = {
     "step": {"run_id", "action_id"},
     "enroll": {"run_id"},
     "forget": {"connection_id", "token"},
+    "checkpoint": {"run_id", "action_id"},
+    "continue": {"run_id", "action_id", "checkpoint_digest"},
 }
 
 
@@ -48,7 +50,7 @@ def _operate(payload, owner, deps):
         return store.complete(owner=owner, state=payload["state"], code=payload["code"])
     if operation == "select":
         return store.select(owner=owner, model=payload["model"])
-    if operation in {"step", "enroll"}:
+    if operation in {"step", "enroll", "checkpoint", "continue"}:
         run = deps.agent_runs.get_agent_run(
             run_id=payload["run_id"], client_id=owner[0]
         )
@@ -58,6 +60,13 @@ def _operate(payload, owner, deps):
         if binding is None:
             raise ValueError(
                 "Only session-connected runs can use this execution control"
+            )
+        if operation == "checkpoint":
+            # Private response text never crosses this read projection.
+            return deps.provider_usage.checkpoint_state(
+                tenant_id=owner[0],
+                workflow_id=run["id"],
+                action_id=payload["action_id"],
             )
         current = store.state(owner=owner)
         if current.get("connection_id") != binding["connection_id"]:
@@ -70,11 +79,13 @@ def _operate(payload, owner, deps):
             run_id=run["id"],
             user_id=owner[1].removeprefix("human:"),
             expected_action_id=payload["action_id"],
+            checkpoint_digest=payload.get("checkpoint_digest"),
         )
         return {
             "run_id": run["id"],
             "action_id": (result.action or {}).get("id"),
             "status": result.run.get("status"),
+            "message": result.message,
         }
     return getattr(store, operation)(owner=owner)
 

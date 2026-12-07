@@ -11,6 +11,7 @@ from domain.workflow.model_usage import AccountingCapabilities, ModelRequest, Mo
 from domain.workflow.provider_usage import charge_amount, IDENTIFIER
 from domain.workflow.provider_errors import ProviderCounterPending
 from shared.llm.accounting import model_request, RequestObservation
+from shared.llm.response_checkpoint import raise_checkpoint_pending
 
 COUNTER_RECHECK_DELAYS = (0.25, 0.75, 1.5)
 
@@ -154,29 +155,43 @@ class LegacyOpenRouterAccounting:
                         else {}
                     ),
                     **({"budget_snapshot": snapshot} if policy is not None else {}),
+                    **(
+                        {"request_ordinal": request.request_ordinal}
+                        if request.request_ordinal is not None
+                        else {}
+                    ),
                 )
                 return
-            except ProviderCounterPending:
+            except ProviderCounterPending as error:
                 if policy is None or attempt == len(COUNTER_RECHECK_DELAYS):
-                    raise
+                    raise_checkpoint_pending(error)
                 time.sleep(COUNTER_RECHECK_DELAYS[attempt])
 
-    def settle(self, *, call_id, usage):
+    def settle(self, *, call_id, usage, checkpoint=None):
         observation = legacy_observation(usage)
         if self.recorder is not None:
-            self.recorder("settle", call_id=call_id, observation=observation)
+            self.recorder(
+                "settle",
+                call_id=call_id,
+                observation=observation,
+                **({"checkpoint": checkpoint} if checkpoint is not None else {}),
+            )
 
 
 @dataclass
 class OpenRouterObservation:
     observation: RequestObservation
 
-    def response(self, data, *, outcome):
-        self.observation.response(normalize_usage(data, outcome=outcome))
+    def response(self, data, *, outcome, checkpoint=None):
+        self.observation.response(
+            normalize_usage(data, outcome=outcome), checkpoint=checkpoint
+        )
 
 
 @contextmanager
-def openrouter_request(payload, *, credential_fingerprint=None, read_budget=None):
+def openrouter_request(
+    payload, *, credential_fingerprint=None, read_budget=None, request_ordinal=None
+):
     request = ModelRequest(
         provider="openrouter",
         unit="openrouter_credits",
@@ -184,6 +199,7 @@ def openrouter_request(payload, *, credential_fingerprint=None, read_budget=None
         request_hash=hashlib.sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest(),
+        request_ordinal=request_ordinal,
     )
     with model_request(
         request, credential_fingerprint=credential_fingerprint, read_budget=read_budget

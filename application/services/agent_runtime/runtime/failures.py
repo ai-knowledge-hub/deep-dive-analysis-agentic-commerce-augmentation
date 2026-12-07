@@ -168,3 +168,29 @@ __all__ = [
     "record_policy_failure_and_stop",
     "record_runtime_failure",
 ]
+
+
+def pause_after_counter_delay(*, deps, run, action, state, lock_token):
+    from application.services.agent_runtime.capabilities import CapabilityExecutionError
+
+    try:
+        if state.authorization is None:
+            raise ValueError("Checkpoint authority is unavailable")
+        deps.provider_usage.pause_checkpoint(
+            tenant_id=state.authorization.binding.tenant_id,
+            workflow_id=run["id"],
+            action_id=action["id"],
+            execution_id=state.authorization.execution_id,
+            lock_token=lock_token,
+        )
+    except Exception as error:
+        record_capability_failure(
+            deps=deps,
+            run=run,
+            action=action,
+            state=state,
+            error=str(error),
+            error_code="checkpoint_save_failed",
+        )
+        raise CapabilityExecutionError(str(error)) from error
+    return deps.agent_runs.get_agent_run(run_id=run["id"], client_id=run["client_id"])

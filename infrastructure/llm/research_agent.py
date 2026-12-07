@@ -20,6 +20,7 @@ from domain.conversation.research_failure import ResearchFailure, failure_detail
 from domain.workflow.provider_errors import (
     ProviderAccountingPending,
     ProviderExecutionBlocked,
+    ProviderCheckpointPending,
 )
 import infrastructure.db.session.replays as replays_repo
 from infrastructure.llm.gateway import generate as generate
@@ -30,6 +31,7 @@ from shared.agents.context_manager import ContextManager, PromptBudget
 from shared.agents.replay_logger import ReplayLogger, ReplayRecord, ToolCall
 from shared.config.env import settings
 from shared.llm.session_scope import session_provider_active
+from shared.llm.response_checkpoint import response_checkpoint
 from shared.replay.versions import default_versions
 
 
@@ -259,6 +261,8 @@ def run_research(
             tool_calls = tool_run.tool_calls
             tool_outputs = tool_outputs + tool_run.tool_outputs
             tool_call_records = tool_call_records + tool_run.tool_call_records
+    except ProviderCheckpointPending:
+        raise
     except Exception as exc:
         failure = failure_details(exc, stage="model_request")
         if isinstance(exc, ProviderAccountingPending):
@@ -294,6 +298,10 @@ def run_research(
             tool_outputs=tool_outputs,
             generate_fn=generate_fn,
         )
+        if response_checkpoint() is not None:
+            # A failed optional request cannot silently advance the checkpoint
+            # ordinal. Preserve its closed cause and stop this research bundle.
+            failure = breakdown["llm"].get("failure")
 
     insights = research_domain.build_insights(
         response=response,
@@ -412,6 +420,8 @@ def _llm_confidence(
     prompt = research_domain.confidence_prompt(query, goals, text, tools_text)
     try:
         raw = generate_fn(prompt)
+    except ProviderCheckpointPending:
+        raise
     except Exception as exc:
         failure = failure_details(exc, stage="confidence_request")
         return None, {
