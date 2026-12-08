@@ -43,6 +43,17 @@ approval fulfillment and the compatibility action projection. SEC-16 remains
 planned, so production publishing and write-capable dynamic delegation remain
 blocked by the immutable beta release contract.
 
+Saved-run access renewal uses a separate signed provider-session operation and
+an immutable, expiring human review (migration 070). It preserves the creating
+human and original provider/model/budget, checks current membership and the
+connection-owning login, and revalidates the full private control snapshot under
+the final write lock. It creates no action approval, execution lease or effect.
+Both checkpoint recovery and between-action connection grants share a latest
+accepted-access projection. SQL request gates require that exact grant; older
+writers cannot bypass renewal or reuse a superseded key. The focused executable
+portfolio is `tests/modules/test_provider_connection_renewal.py`. Existing beta
+exclusions and planned global reservation controls are unchanged.
+
 The Phase 2.1 operator gateway accepts normal browser traffic only through the
 same-origin Clerk/mock-authenticated web BFF. The BFF replaces request identity
 and creates a short-lived server assertion bound to tenant, user, and exact run;

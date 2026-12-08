@@ -38,6 +38,22 @@ beforeEach(() => {
   commands.mockResolvedValue({ run_id: "run", records: [], page: { has_more: false, next_cursor: null }, total_count: 0 } as never);
 });
 describe("live workspace combined behavior", () => {
+  it("restores an expired pending review and prepares a fresh decision for the same action", async () => {
+    const user = userEvent.setup();
+    const proposal = { proposal_id: "expired-review", proposal_digest: "b".repeat(64), command_type: "approve", expires_at: "2020-01-01", parameters: { action_id: action.id }, source: { active_graph_revision: 1 }, consequences: ["Approval executes nothing"] } as unknown as OperatorCommandProposal;
+    commands.mockResolvedValue({ run_id: "run", records: [{ proposal, receipt: null }], page: { has_more: false }, total_count: 1 } as never);
+    const fresh = { ...proposal, proposal_id: "fresh-review", expires_at: "2099-01-01" };
+    send.mockImplementation(async () => {
+      commands.mockResolvedValue({ run_id: "run", records: [{ proposal: fresh, receipt: null }, { proposal, receipt: null }], page: {}, total_count: 2 } as never);
+      return { ...answer, command_proposal: fresh };
+    });
+    render(<Journey />);
+    await user.click(await screen.findByRole("button", { name: "Refresh action review" }));
+    expect(send.mock.calls[0][1]).toBe(`Approve action ${action.id}`);
+    expect(await screen.findByRole("button", { name: "Confirm approve" })).toBeEnabled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(request.mock.calls.some((call) => call[1].operation === "confirm")).toBe(false);
+  });
   it("shows a durable recovery failure alongside lifecycle status", async () => {
     const message = "Saved work needs result reconciliation. Recorded effects must not be repeated.";
     request.mockImplementation(async (_client, payload) => payload.operation === "list" ? { conversations: [], has_more: false } : { ...latest, run: { ...latest.run!, status: "running", error: message } });

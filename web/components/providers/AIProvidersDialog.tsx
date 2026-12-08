@@ -14,7 +14,7 @@ export function AIProvidersDialog({ open, onClose }: { open: boolean; onClose: (
   const selected = session?.models?.find((item) => item.id === model);
   return <dialog ref={dialog} className="ai-providers-dialog" aria-labelledby={title} onClose={() => { setQuery(""); onClose(); }}>
     <header><div><p className="provider-eyebrow">Your model access</p><h1 id={title}>AI providers</h1></div><button type="button" autoFocus onClick={() => dialog.current?.close()} aria-label="Close AI providers">Close</button></header>
-    <p>Connect your account and choose a model for new demo runs or saved-action recovery. Existing runs keep their reviewed provider and model; replacement access requires a separate recovery decision.</p>
+    <p>Connect your account and choose a model for a new run or to resume saved work. Existing runs keep their reviewed provider, model and original budget. Review reconnection in the saved run before continuing.</p>
     <section className="provider-connection"><div className="provider-heading"><h2>OpenRouter</h2><span>{session?.connected ? "Connected for this session" : "Not connected"}</span></div>
       <p>You pay OpenRouter directly for model usage. Connecting and listing models runs no inference.</p>
       {providers?.statusUnavailable ? <>

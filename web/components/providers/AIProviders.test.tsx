@@ -156,6 +156,41 @@ it("uses the server-reviewed replacement connection for later approved actions",
   fireEvent.click(button);
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.some((call) => JSON.parse(String(call[1]?.body)).operation === "step")).toBe(true));
 });
+it("restores the same saved run through a separate reconnection decision before allowing execution", async () => {
+  let reconnected = false;
+  const operations: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const body = JSON.parse(String(init?.body)); operations.push(body.operation);
+    if (body.operation === "confirm_connection_renewal") reconnected = true;
+    const value = body.operation === "access" ? { binding: { connection_id: reconnected ? session.connection_id : "expired", model: session.model }, authorization_valid: reconnected,
+      renewal: { available: true, action_id: "baseline", completed_actions: 1, recorded_charge: "0.002", original_ceiling: "5", maximum_replacement_ceiling: "4.99" } }
+      : body.operation === "prepare_connection_renewal" ? { proposal_digest: "digest", proposal: { proposal_id: "renew", expires_at: "2099-01-01", binding: session, funding: { remaining_credits: "4.998" } } } : session;
+    return new Response(JSON.stringify(value));
+  });
+  render(<AIProvidersProvider><SessionRunControls run={run} actions={[{ id: "research", status: "executed" }, { id: "baseline", status: "approved" }] as AgentAction[]} onRefresh={async () => {}} /></AIProvidersProvider>);
+  await screen.findByText(/1 action\(s\) completed/);
+  expect(screen.getByRole("button", { name: "Run next approved step" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Review reconnection" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirm reconnection" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Run next approved step" })).toBeEnabled());
+  expect(operations).not.toContain("step");
+  expect(operations).not.toContain("continue");
+});
+it("can retry an unavailable saved-run access check without reconnecting or spending", async () => {
+  let failed = true;
+  const operations: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    const body = JSON.parse(String(init?.body)); operations.push(body.operation);
+    if (body.operation === "access" && failed) throw new Error("Temporary read failure");
+    return new Response(JSON.stringify(body.operation === "access" ? { binding: session, authorization_valid: true } : session));
+  });
+  render(<AIProvidersProvider><SessionRunControls run={run} actions={[{ id: "baseline", status: "approved" }] as AgentAction[]} onRefresh={async () => {}} /></AIProvidersProvider>);
+  const retry = await screen.findByRole("button", { name: "Retry saved run access" });
+  expect(screen.getByRole("button", { name: "Run next approved step" })).toBeDisabled();
+  failed = false; fireEvent.click(retry);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Run next approved step" })).toBeEnabled());
+  expect(operations).not.toContain("begin"); expect(operations).not.toContain("step");
+});
 it("lets the user retry budget setup before approving, without running an action", async () => {
   render(<AIProvidersProvider><SessionRunControls run={run} actions={[{ id: "action", status: "proposed" } as AgentAction]} onRefresh={async () => {}} /></AIProvidersProvider>);
   const verify = screen.getByRole("button", { name: "Verify credit budget" });

@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from api.composition import default_deps
-from api.runtime_composition import default_runtime
+from api.runtime_composition import default_runtime, default_completion_coordinator
 from api.utils.provider_session_auth import provider_owner
 from application.services.provider_connections import (
     run_provider_binding,
@@ -19,6 +19,9 @@ from application.services.agent_runtime.runtime import AgentRuntimeError
 from application.services.agent_runtime.capabilities import CapabilityExecutionError
 from application.services.agent_runtime.runtime.provider_reauthorization import (
     review_reauthorization,
+)
+from application.services.agent_runtime.runtime.provider_renewal import (
+    review_connection_renewal,
 )
 from shared.config.env import get_settings
 
@@ -44,6 +47,13 @@ OPERATIONS = {
         "proposal_digest",
     },
     "access": {"run_id"},
+    "prepare_connection_renewal": {"run_id", "action_id"},
+    "confirm_connection_renewal": {
+        "run_id",
+        "action_id",
+        "proposal_id",
+        "proposal_digest",
+    },
 }
 
 
@@ -70,6 +80,8 @@ def _operate(payload, owner, deps):
         "prepare_reauthorization",
         "confirm_reauthorization",
         "access",
+        "prepare_connection_renewal",
+        "confirm_connection_renewal",
     }:
         run = deps.agent_runs.get_agent_run(
             run_id=payload["run_id"], client_id=owner[0]
@@ -80,13 +92,41 @@ def _operate(payload, owner, deps):
             return review_reauthorization(
                 deps=deps, run=run, owner=owner, payload=payload
             )
-        binding = run_provider_binding(deps, run, original=operation == "checkpoint")
+        if operation in {"prepare_connection_renewal", "confirm_connection_renewal"}:
+            return review_connection_renewal(
+                deps=deps,
+                run=run,
+                owner=owner,
+                payload=payload,
+                completion_reader=default_completion_coordinator(
+                    deps
+                ).get_completion_read_model,
+            )
+        binding = run_provider_binding(
+            deps,
+            run,
+            original=operation == "checkpoint",
+            allow_expired=operation == "access",
+        )
         if binding is None:
             raise ValueError(
                 "Only session-connected runs can use this execution control"
             )
         if operation == "access":
-            return {"binding": binding}
+            from datetime import datetime, timezone
+
+            grant = deps.provider_usage.get_recovery_grant(
+                tenant_id=owner[0], workflow_id=run["id"], active=False
+            )
+            return {
+                "binding": binding,
+                "authorization_valid": not grant
+                or datetime.fromisoformat(grant["expires_at"])
+                > datetime.now(timezone.utc),
+                "renewal": deps.provider_usage.connection_renewal_state(
+                    tenant_id=owner[0], workflow_id=run["id"], principal_id=owner[1]
+                ),
+            }
         if operation == "checkpoint":
             # Private response text never crosses this read projection.
             return deps.provider_usage.checkpoint_state(

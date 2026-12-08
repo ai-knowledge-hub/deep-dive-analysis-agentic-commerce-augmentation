@@ -147,7 +147,7 @@ def require_unenrolled_key(*, credential_fingerprint):
     if (
         get_connection()
         .execute(
-            "SELECT 1 FROM provider_budget_declarations WHERE credential_fingerprint=? UNION ALL SELECT 1 FROM provider_recovery_grants WHERE credential_fingerprint=?",
+            "SELECT 1 FROM provider_budget_declarations WHERE credential_fingerprint=? UNION ALL SELECT 1 FROM provider_access_grants WHERE credential_fingerprint=?",
             (credential_fingerprint, credential_fingerprint),
         )
         .fetchone()

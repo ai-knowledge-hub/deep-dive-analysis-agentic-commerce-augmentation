@@ -229,7 +229,7 @@ def validate_checkpoint_approval(*, deps, run, action, spec):
     grant = deps.provider_usage.get_recovery_grant(
         tenant_id=run["client_id"], workflow_id=run["id"]
     )
-    if grant is None:
+    if grant is None or grant["contract"] == "provider-connection-grant.v1":
         return validate_exact_action_approval(
             deps=deps, run=run, action=action, spec=spec
         )

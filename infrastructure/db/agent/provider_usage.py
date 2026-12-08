@@ -11,6 +11,7 @@ import infrastructure.db.agent.provider_budget as provider_budget
 import infrastructure.db.agent.provider_checkpoints as _checkpoints
 import infrastructure.db.agent.provider_reauthorization as _reauthorization
 import infrastructure.db.agent.provider_recovery_grants as _grants
+import infrastructure.db.agent.provider_connection_renewal as _renewal
 
 
 MAX_REQUESTS = 1000
@@ -66,8 +67,8 @@ def start_request(
             """INSERT INTO provider_usage_requests
                (call_id, tenant_id, workflow_id, action_id, execution_id,
                 requested_model, request_hash, lease_token_hash, started_at,
-                credential_fingerprint, budget_observation_id, request_ordinal, recovery_grant_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                credential_fingerprint, budget_observation_id, request_ordinal, recovery_grant_id, connection_grant_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 call_id,
                 tenant_id,
@@ -81,7 +82,12 @@ def start_request(
                 credential_fingerprint,
                 budget_observation_id,
                 request_ordinal,
-                grant["grant_id"] if grant else None,
+                grant["grant_id"]
+                if grant and grant["contract"] == "provider-recovery-grant.v1"
+                else None,
+                grant["grant_id"]
+                if grant and grant["contract"] == "provider-connection-grant.v1"
+                else None,
             ),
         )
         transaction.commit()
@@ -227,3 +233,6 @@ resume_checkpoint = _checkpoints.resume_checkpoint
 get_recovery_grant = _reauthorization.get_recovery_grant
 prepare_reauthorization = _reauthorization.prepare_reauthorization
 confirm_reauthorization = _reauthorization.confirm_reauthorization
+connection_renewal_state = _renewal.connection_renewal_state
+prepare_connection_renewal = _renewal.prepare_connection_renewal
+confirm_connection_renewal = _renewal.confirm_connection_renewal

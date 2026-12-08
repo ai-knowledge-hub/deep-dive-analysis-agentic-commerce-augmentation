@@ -1,6 +1,7 @@
 import Link from "next/link";
 import React from "react";
 import type { OperatorCommandProposal, OperatorCommandReceipt } from "../../lib/operatorConversationTypes";
+import { useReviewExpiry } from "../providers/useReviewExpiry";
 
 export const commandLabels = { pause: "Pause", resume: "Resume", cancel: "Cancel", approve: "Approve action", reject: "Reject action", retry: "Retry action", reconcile_effect: "Reconcile effect" };
 const receiptLabels = { pause: "Pause", resume: "Resume eligibility", cancel: "Cancellation", approve: "Action approval", reject: "Action rejection", retry: "Retry action proposed", reconcile_effect: "Existing effect outcome recorded" };
@@ -12,9 +13,11 @@ type Props = {
   confirming: boolean;
   onConfirm: (proposal: OperatorCommandProposal) => void;
   onDismiss: (id: string) => void;
+  onRefresh?: (proposal: OperatorCommandProposal) => void;
 };
 
-export function OperatorCommandDecision({ proposal, receipt, runId, confirming, onConfirm, onDismiss }: Props) {
+export function OperatorCommandDecision({ proposal, receipt, runId, confirming, onConfirm, onDismiss, onRefresh }: Props) {
+  const expired = useReviewExpiry(proposal?.expires_at);
   const reconciliation = proposal?.parameters.reconciliation;
   const retry = proposal?.parameters.retry_plan;
   const review = proposal?.parameters.review;
@@ -49,9 +52,10 @@ export function OperatorCommandDecision({ proposal, receipt, runId, confirming, 
         <ul>{proposal.consequences.map((item) => <li key={item}>{item}</li>)}</ul>
         <div className="panel__muted">Expires {proposal.expires_at} · revision {proposal.source.active_graph_revision} · proposal {proposal.proposal_digest.slice(0, 12)}</div>
         <div className="panel__actions">
-          <button type="button" className="button button--primary button--sm" disabled={confirming} onClick={() => onConfirm(proposal)}>
+          {expired && <p role="status">This review expired. Your saved progress is intact; request a fresh review of this decision.</p>}
+          {expired && onRefresh ? <button type="button" className="button button--primary button--sm" disabled={confirming} onClick={() => onRefresh(proposal)}>Refresh action review</button> : <button type="button" className="button button--primary button--sm" disabled={confirming || expired} onClick={() => onConfirm(proposal)}>
             {confirming ? "Confirming…" : `Confirm ${proposal.command_type === "reconcile_effect" ? "reconciliation" : proposal.command_type}`}
-          </button>
+          </button>}
           <button type="button" className="button button--ghost button--sm" disabled={confirming} onClick={() => onDismiss(proposal.proposal_id)}>Dismiss</button>
         </div>
       </section>

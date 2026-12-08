@@ -37,7 +37,7 @@ def validate_reviewed_connection(deps, *, tenant_id, principal_id, binding):
     return binding
 
 
-def run_provider_binding(deps, run, *, original=False):
+def run_provider_binding(deps, run, *, original=False, allow_expired=False):
     binding = (run.get("objective") or {}).get("provider_connection")
     reader = getattr(
         getattr(deps, "operator_workspace", None), "get_creation_for_run", None
@@ -59,7 +59,9 @@ def run_provider_binding(deps, run, *, original=False):
             None
             if original
             else deps.provider_usage.get_recovery_grant(
-                tenant_id=run["client_id"], workflow_id=run["id"]
+                tenant_id=run["client_id"],
+                workflow_id=run["id"],
+                active=not allow_expired,
             )
         )
         if grant is not None:
