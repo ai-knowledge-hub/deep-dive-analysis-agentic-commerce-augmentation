@@ -139,6 +139,7 @@ def between_actions(session_api, monkeypatch, request):
     monkeypatch.setattr("shared.llm.clients.openrouter.requests.post", resumed_post)
     for path in (
         "infrastructure.db.agent.provider_reauthorization.datetime",
+        "infrastructure.db.agent.provider_recovery_funding.datetime",
         "infrastructure.db.agent.provider_connection_renewal.datetime",
     ):
         monkeypatch.setattr(path, Later)
@@ -477,7 +478,7 @@ def test_stale_or_unauthorized_renewal_cannot_grant_access(
         manager._connections[manager.state(owner=OWNER)["connection_id"]].ceiling = "5"
     elif change == "live_old_key":
         monkeypatch.setattr(
-            "infrastructure.db.agent.provider_reauthorization.datetime", datetime
+            "infrastructure.db.agent.provider_recovery_funding.datetime", datetime
         )
     elif change == "digest":
         review["proposal_digest"] = "0" * 64
@@ -695,7 +696,7 @@ def test_grant_and_audit_commit_together_and_expired_grants_do_not_fall_back(
 def test_an_old_sql_request_writer_cannot_spend_a_renewed_key(
     between_actions, monkeypatch
 ):
-    from infrastructure.db.agent import provider_budget
+    import infrastructure.db.agent.provider_budget as provider_budget
 
     client, deps, _, run, action, calls, _ = between_actions
     assert confirm(between_actions, prepare(between_actions)).status_code == 200

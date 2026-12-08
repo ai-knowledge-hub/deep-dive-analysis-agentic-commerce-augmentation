@@ -77,6 +77,7 @@ def recoverable(session_api, monkeypatch, request):
     # SQLite leases and short-lived BFF assertions retain their real clock.
     for path in (
         "infrastructure.db.agent.provider_reauthorization.datetime",
+        "infrastructure.db.agent.provider_recovery_funding.datetime",
         "infrastructure.db.agent.checkpoint_scope.datetime",
     ):
         monkeypatch.setattr(path, Later)
@@ -248,7 +249,7 @@ def test_changed_recovery_cannot_install_authority_or_dispatch(
         current.ceiling = "5"
     elif change == "live_old_key":
         monkeypatch.setattr(
-            "infrastructure.db.agent.provider_reauthorization.datetime", datetime
+            "infrastructure.db.agent.provider_recovery_funding.datetime", datetime
         )
     elif change == "approval_revoked":
         conn.execute(
@@ -371,6 +372,7 @@ def test_expired_action_can_be_reauthorized_without_replacing_a_live_key(
     connection[2][0] = Decimal("0.001")
     for path in (
         "infrastructure.db.agent.provider_reauthorization.datetime",
+        "infrastructure.db.agent.provider_recovery_funding.datetime",
         "infrastructure.db.agent.checkpoint_scope.datetime",
     ):
         monkeypatch.setattr(path, Later)

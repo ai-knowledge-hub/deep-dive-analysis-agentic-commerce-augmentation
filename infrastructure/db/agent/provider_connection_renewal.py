@@ -7,9 +7,9 @@ import uuid
 from domain.workflow.provider_budget import instant, declaration_credit_only
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.agent.checkpoint_scope import encoded
-from infrastructure.db.agent import provider_budget as budget
-from infrastructure.db.agent import provider_recovery_grants as grants
-from infrastructure.db.agent import provider_reauthorization as recovery
+import infrastructure.db.agent.provider_budget as budget
+import infrastructure.db.agent.provider_recovery_grants as grants
+import infrastructure.db.agent.provider_recovery_funding as funding
 from infrastructure.db.agent.approval_persistence import insert_agent_audit_event_locked
 
 
@@ -129,7 +129,7 @@ def connection_renewal_state(*, tenant_id, workflow_id, principal_id):
             ).fetchone()
         ):
             raise ValueError("An existing unsealed credit budget is required")
-        _, charge = recovery.recorded_funding_usage(
+        _, charge = funding.recorded_funding_usage(
             conn,
             tenant_id=tenant_id,
             workflow_id=workflow_id,
@@ -166,7 +166,7 @@ def _review(conn, *, binding, snapshot, source, authorize, **scope):
         "binding": binding,
         "state": state,
         "source_digest": source(scope["action_id"]),
-        "funding": recovery._funding(
+        "funding": funding.review_funding(
             conn,
             binding=binding,
             snapshot=snapshot,
@@ -176,7 +176,7 @@ def _review(conn, *, binding, snapshot, source, authorize, **scope):
 
 
 def prepare_connection_renewal(**kwargs):
-    conn, transaction = recovery._transaction("provider_connection_prepare")
+    conn, transaction = funding.transaction("provider_connection_prepare")
     try:
         value = _review(conn, **kwargs)
         if (
@@ -218,7 +218,7 @@ def _receipt(value):
 
 
 def confirm_connection_renewal(*, proposal_id, proposal_digest, **kwargs):
-    conn, transaction = recovery._transaction("provider_connection_confirm")
+    conn, transaction = funding.transaction("provider_connection_confirm")
     try:
         scope = {
             k: kwargs[k]
