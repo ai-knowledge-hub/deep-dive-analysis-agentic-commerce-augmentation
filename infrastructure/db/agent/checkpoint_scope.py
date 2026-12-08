@@ -125,7 +125,7 @@ def require_scope(
         grant = recovery_grants.latest(
             conn, tenant_id=tenant_id, workflow_id=workflow_id
         )
-        if grant is not None:
+        if grant is not None and grant["contract"] == "provider-recovery-grant.v1":
             recovery_grants.require_effect(
                 conn, tenant_id=tenant_id, workflow_id=workflow_id, effect=effect
             )

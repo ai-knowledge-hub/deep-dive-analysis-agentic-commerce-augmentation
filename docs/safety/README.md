@@ -14,6 +14,15 @@ checkpoint. Legacy retention is not silently upgraded. The focused portfolio
 is `tests/modules/test_time_bounded_provider_connections.py`; existing pre-dispatch
 disconnect race tests exercise both policies. API restart still loses all keys.
 
+Migration 070 adds separately confirmed model-access renewal between quiescent
+actions. It preserves recorded work and aggregate spending; confirmation grants
+no action approval and leaves a paused run paused. Unresolved effects and
+executing actions must use their existing recovery paths. Expired unconfirmed
+action reviews can be refreshed in the saved conversation; actual approval
+expiry and revocation remain enforced at execution. The focused regression
+portfolio is `tests/modules/test_provider_connection_renewal.py`; this does not
+certify durable secrets, autonomous approval or the planned distributed kernel.
+
 Status: current
 Last updated: 2026-10-11
 

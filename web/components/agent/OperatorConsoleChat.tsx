@@ -24,6 +24,7 @@ import { mergeRecordedMessages, recordLiveAnswer } from "./operatorChatHistory";
 import type { ChatMessage, PromptId } from "./operatorChatTypes";
 
 import { commandLabels, OperatorCommandDecision } from "./OperatorCommandDecision";
+import { pendingOperatorDecision } from "./pendingOperatorDecision";
 type Props = {
   run: AgentRun | null;
   actions: AgentAction[];
@@ -315,20 +316,10 @@ export function OperatorConsoleChat({
   const latestResponse = [...messages]
     .reverse()
     .find((message) => message.response)?.response;
-  const durablePendingProposal = commandRecords.find(
-    (record) =>
-      !record.receipt &&
-      new Date(record.proposal.expires_at).getTime() > Date.now() &&
-      !dismissedProposalIds.includes(record.proposal.proposal_id),
-  )?.proposal;
-  const answerProposal = latestResponse?.command_proposal;
-  const uncommittedAnswerProposal = answerProposal
-    && new Date(answerProposal.expires_at).getTime() > Date.now()
-    && !dismissedProposalIds.includes(answerProposal.proposal_id)
-    && commandReceipt?.proposal_id !== answerProposal.proposal_id
-    && !commandRecords.some((record) => record.proposal.proposal_id === answerProposal.proposal_id && record.receipt)
-    ? answerProposal : null;
-  const pendingProposal = durablePendingProposal ?? uncommittedAnswerProposal;
+  const pendingProposal = pendingOperatorDecision({ records: commandRecords, answer: latestResponse?.command_proposal,
+    receipt: commandReceipt, dismissed: dismissedProposalIds, run, actions });
+  const refreshActionReview = pendingProposal && ["approve", "reject"].includes(pendingProposal.command_type)
+    ? (proposal: OperatorCommandProposal) => void sendQuestion(`${proposal.command_type === "approve" ? "Approve" : "Reject"} action ${proposal.parameters.action_id}`) : undefined;
   const durableReceipt =
     commandReceipt ?? commandRecords.find((record) => Boolean(record.receipt))?.receipt ?? null;
 
@@ -362,7 +353,7 @@ export function OperatorConsoleChat({
       {presentation && <section className="workspace-next-step" aria-label="Next step">
         <h2>{pendingProposal ? "Your approval is needed" : "Next step"}</h2>
         {pendingProposal ? <OperatorCommandDecision proposal={pendingProposal} receipt={null} runId={run?.id ?? ""}
-          confirming={Boolean(confirmingProposalId)} onConfirm={(proposal) => void confirmCommand(proposal)}
+          confirming={Boolean(confirmingProposalId) || Boolean(status)} onConfirm={(proposal) => void confirmCommand(proposal)} onRefresh={refreshActionReview}
           onDismiss={(id) => setDismissedProposalIds((current) => [...current, id])} /> : <>
           {commandReceipt && <p role="status">{commandLabels[commandReceipt.command_type]} decision recorded. Approval does not execute work.</p>}
           {executionControls}
@@ -393,7 +384,7 @@ export function OperatorConsoleChat({
         hasMore={commandHistoryPage.hasMore} loading={loadingOlderCommands} error={commandRecordsError}
         onLoadOlder={() => void loadOlderCommands()} workspace={Boolean(presentation)}>
         {!presentation && <OperatorCommandDecision proposal={pendingProposal ?? null} receipt={durableReceipt} runId={run.id}
-          confirming={Boolean(confirmingProposalId)} onConfirm={(proposal) => void confirmCommand(proposal)}
+          confirming={Boolean(confirmingProposalId) || Boolean(status)} onConfirm={(proposal) => void confirmCommand(proposal)} onRefresh={refreshActionReview}
           onDismiss={(id) => setDismissedProposalIds((current) => [...current, id])} />}
         {!pendingProposal && !durableReceipt && !commandRecordsError && <p className="panel__muted">No conversational operator commands are recorded.</p>}
       </OperatorDecisionHistory>) : null}

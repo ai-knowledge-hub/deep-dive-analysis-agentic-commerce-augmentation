@@ -277,6 +277,30 @@ commit but before its receipt. Keep migrations 068/069 during rollback and stop
 recovered/checkpoint-paused runs until all writers support them. The journal is
 durable; no evidence deletion or retention-policy override is introduced.
 
+**Between-action reconnection requires migration 070 and matching writers.**
+Quiesce execution, back up and rehearse the migration, then deploy API/workers
+before the UI. In an existing nonterminal session run, **Resume saved work**
+shows completed action count, recorded charges and the maximum replacement cap.
+Connect in **AI providers**, select the original model, choose **Review
+reconnection**, then **Confirm reconnection**. A replacement waits for the
+previous native key expiry and remains within the original unspent allowance.
+Confirmation records access only: it approves no action, executes nothing and
+does not resume a paused run. An expired unconfirmed action review can be
+refreshed in the same conversation, followed by a separate confirmation.
+If a crash leaves a lease after its action receipt commits, confirmation can
+clear that exact expired lease after rechecking settled actions/effects under
+the write lock. Reads and preparation never clear it; active or invalid leases,
+replacement owners and unresolved work still block reconnection. Lease cleanup,
+the access grant and its audit commit or roll back together.
+
+Migration 070 preserves the old checkpoint tables/records and adds an immutable
+connection-grant table, a shared accepted-access view and a grant reference on
+new requests. Old writers fail closed for renewed connections. During rollback,
+retain migrations 068–070 and stop renewed runs until all writers understand the
+new grant. API restart still discards credentials; the workflow, receipts,
+spending and review proposals remain durable. Previously approved actions retain
+their original approval expiry; reconnecting never renews that authority.
+
 New retrieval research receives bounded product identity, description and
 allowlisted market/source metadata. Missing delivery and return facts stay
 unknown; a discovery candidate is not proof that buyer constraints are met.

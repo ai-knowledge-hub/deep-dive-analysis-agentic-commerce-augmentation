@@ -759,6 +759,28 @@ reauthorization, failed-run revival, generic post-checkpoint reconnection,
 durable secrets, distributed workers or single-key budget sealing is added.
 See [deployment and recovery limits](deployment.md#approval-and-governed-effect-migrations).
 
+#### Saved-run access renewal (2026-12-08)
+
+A creating human can separately review and confirm a capped connection for the
+remaining work of a quiescent, nonterminal sequential session run. This covers
+the gap between completed actions, including returning after credential expiry
+or API restart. Migration 070 retains existing checkpoint grants and introduces
+an independent access grant; both participate in one ordered budget authority.
+The original creation decision, model, aggregate ceiling, completed effects,
+paid responses and receipts remain unchanged. Replacement keys wait for the
+previous native key expiry and fit the unspent original budget. Confirmation
+neither approves an action nor starts/resumes execution.
+
+The workspace shows saved progress, recorded charges and reconnection review.
+An expired, unconfirmed review of the next proposed action can be refreshed in
+the same conversation and still requires explicit confirmation. Existing exact
+action approvals retain their own expiry, revocation and execution checks;
+access renewal does not renew them. Unresolved effects use the existing exact
+checkpoint/reconciliation paths. Terminal revival, persistent credentials,
+automatic approvals, reviewer agents and bounded delegation are separate work.
+Automated tests use synthetic provider transport; live human acceptance remains
+required before declaring this slice operationally validated.
+
 ### Phase 3: Durable workflow kernel
 
 Deliverables:

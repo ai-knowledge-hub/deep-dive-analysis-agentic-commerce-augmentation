@@ -5,6 +5,7 @@ import { providerRequest, useAIProviders } from "./AIProvidersContext";
 import type { AgentRun, AgentAction } from "../../lib/types";
 import { CheckpointRecoveryControls } from "./CheckpointRecoveryControls";
 import { workspaceActionLabel } from "../../lib/workspaceDisplay";
+import { SavedRunAccess, type RenewalState } from "./SavedRunResume";
 
 export function SessionRunControls({ run, actions, onRefresh }: { run: AgentRun; actions: AgentAction[]; onRefresh: () => Promise<void> }) {
   if (!run.objective?.provider_connection) return null;
@@ -17,21 +18,26 @@ function ConnectedRunControls({ run, actions, onRefresh }: { run: AgentRun; acti
   const [budgetVerified, setBudgetVerified] = useState(false);
   const [access, setAccess] = useState<{ connection_id?: string; model?: string } | null>(null);
   const [accessVersion, setAccessVersion] = useState(0);
+  const [authorizationValid, setAuthorizationValid] = useState(false);
+  const [accessError, setAccessError] = useState(false);
+  const [renewal, setRenewal] = useState<RenewalState | null>(null);
+  const actionProgress = actions.map((item) => `${item.id}:${item.status}`).join("|");
   useEffect(() => {
     let active = true;
     setAccess(null);
+    setAuthorizationValid(false); setRenewal(null); setAccessError(false);
     void providerRequest(clientId, { operation: "access", run_id: run.id })
-      .then((value) => { if (active) setAccess(value.binding ?? null); })
-      .catch(() => { if (active) setAccess(null); });
+      .then((value) => { if (active) { setAccess(value.binding ?? null); setAuthorizationValid(value.authorization_valid !== false); setRenewal(value.renewal ?? null); } })
+      .catch(() => { if (active) { setAccess(null); setAccessError(true); } });
     return () => { active = false; };
-  }, [clientId, run.id, run.status, provider?.session.connection_id, accessVersion]);
+  }, [clientId, run.id, run.status, actionProgress, provider?.session.connection_id, accessVersion]);
   async function refreshAccess() { setAccessVersion((value) => value + 1); await onRefresh(); }
   const binding = access ?? run.objective?.provider_connection as { connection_id?: string; model?: string } | undefined;
   if (!binding) return null;
   const action = actions.find((item) => item.status === "approved");
   const terminal = ["failed", "completed", "canceled", "cancelled"].includes(run.status ?? "");
   const currentAction = actions.find((item) => item.status === "executing") ?? actions.find((item) => item.status === "failed") ?? action;
-  const connected = provider?.session.connected && provider.session.connection_id === binding.connection_id;
+  const connected = authorizationValid && provider?.session.connected && provider.session.connection_id === binding.connection_id;
   async function step() {
     if (!action || busy) return;
     setBusy(true); setError(null);
@@ -43,6 +49,7 @@ function ConnectedRunControls({ run, actions, onRefresh }: { run: AgentRun; acti
     {currentAction && <h3>Action {currentAction.sequence}: {workspaceActionLabel(currentAction.capability_name)}</h3>}
     <p className="workspace-note">Reviewed model: {binding.model}. {provider?.statusUnavailable ? "Connection status is unavailable. Paid work is stopped until access is verified." : connected ? "Session connected." : provider?.session.connected ? "Provider connected; this run needs recovery authorization." : "Connect AI providers to authorize model access. Paid work is stopped."}</p>
     {provider?.statusUnavailable && <button className="button" type="button" disabled={provider.busy} onClick={() => void provider.refresh?.()}>Retry connection status</button>}
+    <SavedRunAccess clientId={clientId} runId={run.id} state={renewal} connected={Boolean(connected)} terminal={terminal} unavailable={accessError} onRetry={() => setAccessVersion((value) => value + 1)} onRefresh={refreshAccess} />
     {["paused", "failed"].includes(run.status ?? "") && actions.filter((a) => a.capability_name === "freeze_retrieval_protocol" && ["executing", "failed"].includes(a.status ?? "")).map((a) =>
       <CheckpointRecoveryControls key={`${clientId}:${run.id}:${a.id}:${provider?.session.connection_id ?? "none"}`} clientId={clientId} runId={run.id} actionId={a.id} connected={Boolean(connected)} sessionConnected={Boolean(provider?.session.connected)} statusUnavailable={provider?.statusUnavailable} onRefresh={refreshAccess} />)}
     {actions.every((item) => item.status === "proposed") && <><p>Verify the credit budget for this run before approving actions. This also retries a temporary setup failure.</p><button type="button" disabled={!connected || busy || budgetVerified} onClick={async () => {

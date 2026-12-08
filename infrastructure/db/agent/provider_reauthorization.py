@@ -20,8 +20,10 @@ import infrastructure.db.agent.provider_checkpoints as checkpoints
 import infrastructure.db.agent.provider_recovery_grants as grants
 
 
-def get_recovery_grant(*, tenant_id, workflow_id):
-    return grants.latest(get_connection(), tenant_id=tenant_id, workflow_id=workflow_id)
+def get_recovery_grant(*, tenant_id, workflow_id, active=True):
+    return grants.latest(
+        get_connection(), tenant_id=tenant_id, workflow_id=workflow_id, active=active
+    )
 
 
 def _transaction(name):
@@ -93,6 +95,16 @@ def _proof(conn, *, tenant_id, workflow_id, action_id, principal_id):
     return state, run, action, effect
 
 
+def recorded_funding_usage(conn, *, tenant_id, workflow_id, ceiling):
+    usage = budget._recorded_usage(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    if usage["total_request_count"]:
+        verify_charges(usage, ceiling=ceiling, provider_usage=usage["observed_charge"])
+        return usage, usage["observed_charge"]
+    # The scoped, complete ledger contains no dispatches. This is not a seal
+    # or a claim that an unobserved provider account has zero total usage.
+    return usage, "0"
+
+
 def _funding(conn, *, tenant_id, workflow_id, binding, snapshot):
     declaration = budget.get_declaration(tenant_id=tenant_id, workflow_id=workflow_id)
     if not declaration or not declaration_credit_only(declaration):
@@ -112,11 +124,13 @@ def _funding(conn, *, tenant_id, workflow_id, binding, snapshot):
             "ceiling": declaration["ceiling"],
         }
     )
-    usage = budget._recorded_usage(conn, tenant_id=tenant_id, workflow_id=workflow_id)
-    verify_charges(
-        usage, ceiling=declaration["ceiling"], provider_usage=usage["observed_charge"]
+    usage, recorded_charge = recorded_funding_usage(
+        conn,
+        tenant_id=tenant_id,
+        workflow_id=workflow_id,
+        ceiling=declaration["ceiling"],
     )
-    remaining = Decimal(declaration["ceiling"]) - Decimal(usage["observed_charge"])
+    remaining = Decimal(declaration["ceiling"]) - Decimal(recorded_charge)
     same_key = (
         binding["credential_fingerprint"] == old_binding["credential_fingerprint"]
     )
@@ -168,7 +182,7 @@ def _funding(conn, *, tenant_id, workflow_id, binding, snapshot):
         budget.verify_policy_usage(conn, policy=policy, snapshot=snapshot)
     return {
         "original_ceiling": declaration["ceiling"],
-        "recorded_charge": usage["observed_charge"],
+        "recorded_charge": recorded_charge,
         "remaining_credits": str(remaining),
         "usage_hash": encoded(usage)[1],
         "declaration_hash": encoded(declaration)[1],
