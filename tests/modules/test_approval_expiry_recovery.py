@@ -49,7 +49,7 @@ def test_elapsed_approval_pauses_without_starting_effect(tmp_path, monkeypatch, 
             lambda **kw: original(**kw, now=started + timedelta(hours=1)),
         )
         from application.services.agent_runtime import approval_requests
-        from infrastructure.db.agent import approval_renewals
+        import infrastructure.db.agent.approval_renewals as approval_renewals
 
         class Later(datetime):
             @classmethod
@@ -161,7 +161,7 @@ def test_automatic_expiry_write_failure_parks_claim_then_allows_governed_refresh
         ),
     }
     if fault == "begin_transaction":
-        from infrastructure.db.agent import approval_renewals
+        import infrastructure.db.agent.approval_renewals as approval_renewals
 
         transaction = approval_renewals.JoinedTransaction
 
@@ -216,7 +216,7 @@ def test_expiry_rollback_cannot_restore_a_claim_after_authority_or_effect_change
     saved, monkeypatch, change
 ):
     client, deps, _, run, action, calls, _ = saved
-    from infrastructure.db.agent import approval_renewals
+    import infrastructure.db.agent.approval_renewals as approval_renewals
 
     restore = approval_renewals.restore_unstarted_claim
     c = get_connection()
@@ -503,7 +503,7 @@ def test_returning_hours_later_refreshes_the_request_without_an_execution(
     assert first.status_code == 200, first.text
     original = _preserved()
     from application.services.agent_runtime import approval_requests, approval_renewal
-    from infrastructure.db.agent import approval_renewals
+    import infrastructure.db.agent.approval_renewals as approval_renewals
 
     future = datetime.now(timezone.utc) + timedelta(hours=3)
 
@@ -538,7 +538,7 @@ def test_expired_refresh_proposal_can_be_reprepared_without_mutating_work(
     _record_old_failure(saved)
     old = _prepare(saved)
     before = _preserved()
-    from infrastructure.db.agent import approval_renewals
+    import infrastructure.db.agent.approval_renewals as approval_renewals
 
     future = datetime.now(timezone.utc) + timedelta(minutes=11)
 
@@ -588,7 +588,7 @@ def test_committed_effect_cannot_be_relabelled_as_an_expiry_wait(
             error_code="interrupted",
         )
     deps.agent_runs.release_run_lock(run_id=run["id"], lock_token="worker-a")
-    from infrastructure.db.agent import approval_renewals
+    import infrastructure.db.agent.approval_renewals as approval_renewals
 
     future = datetime.now(timezone.utc) + timedelta(hours=2)
 
