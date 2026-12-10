@@ -37,7 +37,7 @@ def require_connection_owner(deps, run, owner):
         ):
             raise ValueError(
                 "Session-connected runs require the authenticated provider endpoint "
-                "and its connection-owning sign-in"
+                "and its authorized connection owner"
             )
     except ValueError as error:
         raise AgentRuntimeError(str(error)) from None
@@ -78,12 +78,12 @@ def start_run_control(service: Any, run_id: str) -> tuple[dict[str, Any], str | 
     if not run_mode_supported(run_mode):
         raise AgentRuntimeError(f"Unsupported run_mode: {run_mode}")
     if run_mode == "plan_only":
-        updated = service._transition_run(run, status="planned", action="started")
+        updated = transition_run(service, run, status="planned", action="started")
         return updated or run, (
             "Run is in plan-only mode. Actions can be approved/rejected but not "
             "executed."
         )
-    updated = service._transition_run(run, status="running", action="started")
+    updated = transition_run(service, run, status="running", action="started")
     record_run_event(
         deps=service._deps,
         run_id=run_id,
@@ -98,8 +98,8 @@ def start_run_control(service: Any, run_id: str) -> tuple[dict[str, Any], str | 
 def pause_run_control(service: Any, run_id: str) -> dict[str, Any]:
     run = service._require_run(run_id)
     service._assert_not_terminal(run, action="paused")
-    updated = service._transition_run(
-        run, status="paused", action="paused", error=run.get("error")
+    updated = transition_run(
+        service, run, status="paused", action="paused", error=run.get("error")
     )
     record_run_event(
         deps=service._deps,
@@ -117,7 +117,7 @@ def cancel_run_control(service: Any, run_id: str) -> dict[str, Any]:
     run = service._require_run(run_id)
     if normalized_run_status(run) in {"canceled", "completed", "failed"}:
         raise AgentRuntimeError("Run is already terminal")
-    updated = service._transition_run(run, status="canceled", action="canceled")
+    updated = transition_run(service, run, status="canceled", action="canceled")
     record_run_event(
         deps=service._deps,
         run_id=run_id,
@@ -130,3 +130,22 @@ def cancel_run_control(service: Any, run_id: str) -> dict[str, Any]:
 
 
 __all__ = ["cancel_run_control", "pause_run_control", "start_run_control"]
+
+
+def transition_run(
+    service,
+    run: dict[str, Any],
+    *,
+    status: str,
+    action: str,
+    error: Any = None,
+) -> dict[str, Any]:
+    updated = service._deps.agent_runs.transition_agent_run_status(
+        run_id=str(run.get("id") or ""),
+        expected_statuses=(str(run.get("status") or ""),),
+        status=status,
+        error=error,
+    )
+    if updated is None:
+        raise AgentRuntimeError(f"Run status changed while it was being {action}")
+    return updated

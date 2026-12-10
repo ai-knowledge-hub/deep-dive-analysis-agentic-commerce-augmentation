@@ -24,6 +24,12 @@ from infrastructure.db.agent.validation_job_links import validation_job_link_con
 from infrastructure.db.core.connection import get_connection
 from infrastructure.db.core.transactions import JoinedTransaction
 from infrastructure.db.core.json import from_json, to_json
+from infrastructure.db.agent.approval_renewals import (
+    approval_renewal_state,
+    prepare_approval_renewal,
+    confirm_approval_renewal,
+    pause_expired_approval,
+)
 
 
 _ALLOWED_ACTION_PROJECTION_TRANSITIONS = frozenset(

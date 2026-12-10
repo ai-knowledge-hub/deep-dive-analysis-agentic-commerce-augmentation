@@ -6,10 +6,21 @@ import type { AgentRun, AgentAction } from "../../lib/types";
 import { CheckpointRecoveryControls } from "./CheckpointRecoveryControls";
 import { workspaceActionLabel } from "../../lib/workspaceDisplay";
 import { SavedRunAccess, type RenewalState } from "./SavedRunResume";
+import { ApprovalRenewalControls } from "./ApprovalRenewalControls";
 
 export function SessionRunControls({ run, actions, onRefresh }: { run: AgentRun; actions: AgentAction[]; onRefresh: () => Promise<void> }) {
   if (!run.objective?.provider_connection) return null;
-  return <ConnectedRunControls run={run} actions={actions} onRefresh={onRefresh} />;
+  return <SessionRunWithRenewal run={run} actions={actions} onRefresh={onRefresh} />;
+}
+
+function SessionRunWithRenewal({ run, actions, onRefresh }: { run: AgentRun; actions: AgentAction[]; onRefresh: () => Promise<void> }) {
+  const { clientId } = useTenant();
+  const next = actions.find((item) => item.status !== "executed");
+  return <>
+    {next && ["failed", "paused", "running", "planned"].includes(run.status ?? "") && <ApprovalRenewalControls
+      key={`${clientId}:${run.id}:${next.id}:${next.status}:${run.status}`} clientId={clientId} runId={run.id} actionId={next.id} onRefresh={onRefresh} />}
+    <ConnectedRunControls run={run} actions={actions} onRefresh={onRefresh} />
+  </>;
 }
 
 function ConnectedRunControls({ run, actions, onRefresh }: { run: AgentRun; actions: AgentAction[]; onRefresh: () => Promise<void> }) {
@@ -58,7 +69,7 @@ function ConnectedRunControls({ run, actions, onRefresh }: { run: AgentRun; acti
       catch (reason) { setError(reason instanceof Error ? reason.message : "Budget setup unavailable"); }
       finally { setBusy(false); }
     }}>{budgetVerified ? "Credit budget verified" : "Verify credit budget"}</button></>}
-    {terminal && <p>This run has ended. Its evidence remains available; further work requires a separately reviewed recovery plan.</p>}
+    {terminal && <p>This run is stopped. Its evidence remains available. Use an offered recovery review to continue eligible saved work; other failures need a separately reviewed recovery plan.</p>}
     {!terminal && action && run.status !== "paused" && <>
       {!connected && <p>Connect the reviewed session before executing this approved action.</p>}
       <button className="button button--primary" type="button" disabled={!connected || busy} onClick={() => void step()}>{busy ? "Running approved step…" : "Run next approved step"}</button>

@@ -45,7 +45,7 @@ it("binds the explicit retention choice while accepting legacy begin requests", 
   }
   expect(fetch).not.toHaveBeenCalled();
 });
-it.each(["confirm_reauthorization", "confirm_connection_renewal"])("binds %s to its exact proposal and rejects added authority", async (operation) => {
+it.each(["confirm_reauthorization", "confirm_connection_renewal", "confirm_approval_renewal"])("binds %s to its exact proposal and rejects added authority", async (operation) => {
   const body = { operation, client_id: "tenant", run_id: "saved-run", action_id: "action", proposal_id: "proposal", proposal_digest: "digest" };
   expect((await POST(request(body))).status).toBe(200);
   const init = vi.mocked(fetch).mock.calls[0][1];

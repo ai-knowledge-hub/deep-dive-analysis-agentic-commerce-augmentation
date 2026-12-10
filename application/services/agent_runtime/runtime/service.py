@@ -213,13 +213,22 @@ class AgentRuntimeService:
                 )
                 return RuntimeResult(run=paused, action=action, message=str(exc))
             except ApprovalAuthorizationError as exc:
-                record_approval_authorization_failure(
+                waiting = record_approval_authorization_failure(
                     deps=self._deps,
                     run=run,
                     action=action,
                     error=exc,
                     state=execution_state,
+                    lock_token=lock_token,
                 )
+                if waiting:
+                    return RuntimeResult(
+                        run=self._require_run(run_id),
+                        action=self._deps.agent_actions.get_agent_action(
+                            action_id=action["id"]
+                        ),
+                        message="Approval expired before execution. Review a fresh approval to continue this saved action.",
+                    )
                 raise AgentRuntimeError(str(exc)) from exc
             except PolicyError as exc:
                 stop = record_policy_failure_and_stop(
@@ -364,24 +373,6 @@ class AgentRuntimeService:
         if not run:
             raise RunNotFoundError("Agent run not found")
         return run
-
-    def _transition_run(
-        self,
-        run: Dict[str, Any],
-        *,
-        status: str,
-        action: str,
-        error: Any = None,
-    ) -> Dict[str, Any]:
-        updated = self._deps.agent_runs.transition_agent_run_status(
-            run_id=str(run.get("id") or ""),
-            expected_statuses=(str(run.get("status") or ""),),
-            status=status,
-            error=error,
-        )
-        if updated is None:
-            raise AgentRuntimeError(f"Run status changed while it was being {action}")
-        return updated
 
     def _assert_not_terminal(self, run: Dict[str, Any], *, action: str) -> None:
         if normalized_run_status(run) in _TERMINAL_STATUSES:

@@ -442,7 +442,7 @@ def test_restart_reconnects_same_run_without_research_replay_or_action_approval(
         "terminal",
         "lease",
         "model",
-        "sign_in",
+        "other_user",
         "live_old_key",
         "digest",
         "proposal_expiry",
@@ -493,7 +493,7 @@ def test_stale_or_unauthorized_renewal_cannot_grant_access(
             "infrastructure.db.agent.provider_connection_renewal.datetime", Expired
         )
     conn.commit()
-    if change == "sign_in":
+    if change == "other_user":
         payload = {
             "operation": "confirm_connection_renewal",
             "run_id": run["id"],
@@ -501,13 +501,38 @@ def test_stale_or_unauthorized_renewal_cannot_grant_access(
             "proposal_id": review["proposal"]["proposal_id"],
             "proposal_digest": review["proposal_digest"],
         }
-        body, headers = signed(payload, owner=(*OWNER[:2], "other-login"))
+        body, headers = signed(
+            payload, owner=(OWNER[0], "human:another-user", "other-login")
+        )
         denied = client.post("/provider-sessions", content=body, headers=headers)
     else:
         denied = confirm(between_actions, review)
     assert denied.status_code in {401, 403, 409}, denied.text
     assert not conn.execute("SELECT 1 FROM provider_connection_grants").fetchone()
     assert len(calls) == 2
+
+
+def test_same_human_can_confirm_exact_reconnection_review_after_signing_in_again(
+    between_actions,
+):
+    client, deps, _, run, action, calls, _ = between_actions
+    review = prepare(between_actions)
+    body, headers = signed(
+        {
+            "operation": "confirm_connection_renewal",
+            "run_id": run["id"],
+            "action_id": action["id"],
+            "proposal_id": review["proposal"]["proposal_id"],
+            "proposal_digest": review["proposal_digest"],
+        },
+        owner=(*OWNER[:2], "fresh-login"),
+    )
+    response = client.post("/provider-sessions", content=body, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["action_approval_granted"] is False
+    assert len(calls) == 2
+    current = deps.agent_actions.get_agent_action(action_id=action["id"])
+    assert current["status"] == "proposed" and current["approval_id"] is None
 
 
 def test_competing_and_duplicate_confirmations_are_atomic(between_actions):

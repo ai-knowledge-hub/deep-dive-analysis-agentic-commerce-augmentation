@@ -7,12 +7,16 @@ approval, and disconnection reverses no already dispatched effect. Existing
 beta exclusions, reservation gaps and broader control statuses remain unchanged.
 
 Explicit time-bounded demo connections retain access through review pauses and
-reloads in the same authorized login scope, without renewing provider expiry,
-action approval or budget. Unknown connection status blocks UI execution and
+reloads and fresh verified sign-ins by the same human in the same tenant,
+without renewing provider expiry, action approval or budget. Unknown connection
+status blocks UI execution and
 offers observation-only recovery; it never repeats inference or erases a paid
 checkpoint. Legacy retention is not silently upgraded. The focused portfolio
 is `tests/modules/test_time_bounded_provider_connections.py`; existing pre-dispatch
 disconnect race tests exercise both policies. API restart still loses all keys.
+`tests/modules/test_provider_connection_signin_restore.py` covers restoration
+without new provider calls or authority, overlapping OAuth completion, explicit
+disconnect and same-effect checkpoint continuation under the original budget.
 
 Migration 070 adds separately confirmed model-access renewal between quiescent
 actions. It preserves recorded work and aggregate spending; confirmation grants
@@ -22,6 +26,16 @@ action reviews can be refreshed in the saved conversation; actual approval
 expiry and revocation remain enforced at execution. The focused regression
 portfolio is `tests/modules/test_provider_connection_renewal.py`; this does not
 certify durable secrets, autonomous approval or the planned distributed kernel.
+
+Migration 071 treats pre-effect approval expiry as a wait with a new human
+request, preserving expired authority and completed work. A separately confirmed
+repair of the earlier expiry failure projection requires the original denial,
+an incomplete nonterminal completion record, quiescence and no action effect or
+provider request. It does not revive a terminal workflow or authorize execution.
+`tests/modules/test_approval_expiry_recovery.py` exercises admission/pre-effect
+expiry, preservation of a paid prefix, separate approval/resume, competing
+confirmations and rollback on audit/receipt faults. Broader control statuses
+remain unchanged.
 
 Status: current
 Last updated: 2026-10-11

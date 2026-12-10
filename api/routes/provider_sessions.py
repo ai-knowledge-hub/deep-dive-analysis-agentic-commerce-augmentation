@@ -24,10 +24,19 @@ from application.services.agent_runtime.runtime.provider_renewal import (
     review_connection_renewal,
 )
 from shared.config.env import get_settings
+from application.services.agent_runtime.approval_renewal import review_approval_renewal
 
 
 router = APIRouter(prefix="/provider-sessions", tags=["provider-sessions"])
 OPERATIONS = {
+    "approval_renewal_state": {"run_id", "action_id"},
+    "prepare_approval_renewal": {"run_id", "action_id"},
+    "confirm_approval_renewal": {
+        "run_id",
+        "action_id",
+        "proposal_id",
+        "proposal_digest",
+    },
     "state": set(),
     "begin": {"ceiling"},
     "complete": {"state", "code"},
@@ -73,6 +82,9 @@ def _operate(payload, owner, deps):
     if operation == "select":
         return store.select(owner=owner, model=payload["model"])
     if operation in {
+        "approval_renewal_state",
+        "prepare_approval_renewal",
+        "confirm_approval_renewal",
         "step",
         "enroll",
         "checkpoint",
@@ -88,6 +100,20 @@ def _operate(payload, owner, deps):
         )
         if not run or run["principal_id"] != owner[1]:
             raise LookupError("Run unavailable")
+        if operation in {
+            "approval_renewal_state",
+            "prepare_approval_renewal",
+            "confirm_approval_renewal",
+        }:
+            return review_approval_renewal(
+                deps=deps,
+                run=run,
+                owner=owner,
+                payload=payload,
+                completion_reader=default_completion_coordinator(
+                    deps
+                ).get_completion_read_model,
+            )
         if operation in {"prepare_reauthorization", "confirm_reauthorization"}:
             return review_reauthorization(
                 deps=deps, run=run, owner=owner, payload=payload

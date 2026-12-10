@@ -49,9 +49,11 @@ memory-retention notice. The API retains that separate key only in RAM until
 the earlier of its provider expiry and the one-hour application deadline, or
 authenticated **Disconnect OpenRouter**. Activity never extends that deadline.
 Navigation, page unload, reload and review pauses detach the UI without erasing
-the key. The same Clerk login, human and tenant can restore its public metadata
-with `state`; changing tenant or signing out removes access from the view without
-granting the next scope access. A new Clerk login cannot adopt the connection.
+the key. A fresh verified Clerk login by the same human in the same tenant can
+restore the existing connection with `state`. Restoration returns only public
+metadata, preserves its identity/model/expiry/budget, and performs no OAuth
+exchange, inference, approval or workflow mutation. Changing tenant or signing
+out removes access from the view; another user or tenant cannot adopt the key.
 Temporary status failures stop UI execution controls and offer a read-only retry;
 they never revoke the key or automatically issue another key, approval or model
 request. A second connection cannot silently replace retained access.
@@ -68,6 +70,10 @@ Requests omitting retention keep the legacy `page_session` policy: a two-minute
 visibility lease and exact unload revocation. Old `forget` beacons cannot erase
 an `until_expiry` connection, which exposes no unload-revocation token. Deploy
 the backend before the web update; older APIs reject the explicit new choice.
+Pending OAuth callbacks remain bound to the initiating login, one-time state
+and PKCE proof. Overlapping account authorizations are fenced before storing a
+replacement, and a live retained connection must be explicitly disconnected
+before another key can replace it. Legacy page sessions keep login isolation.
 No credential storage or database migration is added. Restarting the API still
 loses every credential; saved run history and paid responses remain. Another
 key cannot replace a run's immutable binding without the checkpoint recovery
@@ -236,8 +242,9 @@ refund or sealed budget outcome. Ordinary in-flight cancellation guards remain.
 Unknown charges, missing or corrupt responses, changed inputs or authority and
 terminal runs block continuation. A SQLite checkpoint survives reopening
 storage. Explicit time-bounded credentials survive UI detachment within the
-same login scope until their fixed expiry or disconnect; legacy connections
-retain their original unload/idle erasure policy. All credentials remain
+same verified human/tenant scope until their fixed expiry or disconnect,
+including after signing back in; legacy connections retain their original
+unload/idle erasure policy. All credentials remain
 process-local and disappear on API restart. Neither restoring connection status
 nor retaining a key renews action authority or resets an enrolled budget.
 
@@ -300,6 +307,29 @@ retain migrations 068–070 and stop renewed runs until all writers understand t
 new grant. API restart still discards credentials; the workflow, receipts,
 spending and review proposals remain durable. Previously approved actions retain
 their original approval expiry; reconnecting never renews that authority.
+
+**Approval refresh requires migration 071 and matching API/worker writers.**
+Quiesce execution and back up the database before applying it. It preserves
+existing approval rows and replaces the single-history index with a unique
+index for live requested/approved envelopes. Historical envelopes, events and
+receipts remain readable; retain the schema and stop affected runs on rollback.
+Do not recreate the former single-history index after a renewal has occurred.
+
+Expiry detected before execution pauses the run and creates a new request;
+approve it separately, resume the saved run, then execute the pending action.
+For an earlier expiry-only failed projection, use **Review approval refresh**
+and **Confirm fresh approval request** in the session workspace. Confirmation
+requires unchanged action/authority and proof of no started effect or provider
+request, preserving all completed work and charges. It does not repair other
+failures or renew credentials. Expired refresh reviews can be prepared again
+in place. This control works without a live key; execution still requires the
+originally reviewed model and valid budgeted connection.
+
+If creating the request fails, the run pauses with the original elapsed approval
+and a message to review approval refresh. Retry that review after the storage
+fault is resolved; completed work and paid responses remain unchanged. The
+fallback rechecks the same lease and unstarted action after rollback. It does
+not overwrite cancellation, another owner or newly recorded outcome evidence.
 
 New retrieval research receives bounded product identity, description and
 allowlisted market/source metadata. Missing delivery and return facts stay

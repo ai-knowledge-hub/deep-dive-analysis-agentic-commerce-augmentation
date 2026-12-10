@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const scope = vi.hoisted(() => ({ user: { id: "human" }, clientId: "tenant" }));
+const scope = vi.hoisted(() => ({ user: { id: "human" } as { id: string } | null, clientId: "tenant" }));
 vi.mock("../../lib/auth", () => ({ useAppUser: () => ({ user: scope.user }) }));
 vi.mock("../tenant/TenantProvider", () => ({ useTenant: () => ({ clientId: scope.clientId }) }));
 import { useAIProviders } from "./AIProvidersContext";
@@ -70,6 +70,24 @@ it("retains a time-bounded connection on pagehide and restores it after remount 
   await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("provider/first"));
   expect(saved).not.toHaveBeenCalled();
   expect(vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).operation)).toEqual(["state", "state"]);
+});
+
+it("restores retained access after the same user signs back in using only status reads", async () => {
+  const retained = { ...session, retention: "until_expiry", expires_at: "2099-01-01T00:00:00Z" };
+  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(retained)));
+  const saved = vi.spyOn(Storage.prototype, "setItem");
+  const { rerender } = render(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
+  await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("provider/first"));
+  scope.user = null;
+  rerender(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
+  await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("disconnected"));
+  scope.user = { id: "human" };
+  rerender(<AIProvidersProvider><Fixture /></AIProvidersProvider>);
+  await waitFor(() => expect(screen.getByTestId("model")).toHaveTextContent("provider/first"));
+  expect(screen.getByText(/signing back in as the same user in this tenant/)).toBeInTheDocument();
+  expect(vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).operation)).toEqual(["state", "state"]);
+  expect(navigator.sendBeacon).not.toHaveBeenCalled();
+  expect(saved).not.toHaveBeenCalled();
 });
 
 it("treats a failed status check as unknown access and recovers the same connection without OAuth or inference", async () => {
