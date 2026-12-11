@@ -713,10 +713,14 @@ still required. SEC-16 and the Phase 3 reservation kernel remain planned.
 Home now supports an OpenRouter OAuth PKCE session connection and user-filtered
 text model picker under AI providers. API RAM owns credentials; neither the
 browser, Next BFF nor durable app records receive them. Clerk user, tenant and
-login session scope the connection. Explicit `until_expiry` connections retain
-the key in RAM until the earlier provider/one-hour deadline or authenticated
-disconnect, independent of browser visibility or reload. Omitted retention
-keeps the original visibility/unload policy. New plans pin the selected connection/model/ceiling
+login assertions authenticate connection operations. Explicit `until_expiry`
+connections retain the key in RAM until the earlier provider/one-hour deadline or authenticated
+disconnect, independent of browser visibility or reload. A new verified login
+by the same human in the same tenant restores that exact live connection without
+another key, approval, budget reset or replay. OAuth callbacks remain pinned to
+their initiating login, and a second key cannot replace live retained access.
+Omitted retention keeps the original visibility/unload policy. New plans pin the
+selected connection/model/ceiling
 in the immutable creation decision and enroll a native credit-only budget.
 Execution checks the binding before claim and each paid call, retains exact
 approval/effect/lease gates, and never falls back to a platform key. Another
@@ -780,6 +784,33 @@ checkpoint/reconciliation paths. Terminal revival, persistent credentials,
 automatic approvals, reviewer agents and bounded delegation are separate work.
 Automated tests use synthetic provider transport; live human acceptance remains
 required before declaring this slice operationally validated.
+
+#### Expired approval waits and saved-action repair (2026-12-08)
+
+An exact approval that expires before an effect starts now pauses the sequential
+run and requests fresh human approval for the same action. The old envelope is
+expired in append-only history; its binding and deadline are never extended.
+Migration 071 allows historical envelopes while enforcing one live request or
+approval per action. No completed action, provider response, charge, connection
+grant or budget declaration is reset.
+
+If the expiry-wait write rolls back, a fenced fallback verifies the unchanged
+claim and absence of recorded work, then parks the run with its old, elapsed
+approval intact. The user can separately review approval refresh once storage
+recovers. An unavailable audit writer cannot strand an unstarted claimed action.
+Terminal-run effect reconciliation proposals remain confirmable; obsolete
+approval and restart decisions do not hide these recovery controls.
+
+The session workspace also offers **Review approval refresh** for an elapsed
+request and for the earlier expiry-only failure projection. A separate, expiring
+human confirmation rechecks current membership, exact action scope, registry,
+completion authority and all saved work under the database write lock. It
+restores the same action to proposed and leaves the run paused, with no approval
+or execution granted. Approval, resume and execution remain separate decisions.
+The historical repair requires the original pre-execution expiry denial and an
+incomplete, nonterminal authoritative completion record. It cannot reopen a
+terminal workflow, a sealed budget, a started effect or recorded provider work.
+The regression portfolio is `tests/modules/test_approval_expiry_recovery.py`.
 
 ### Phase 3: Durable workflow kernel
 

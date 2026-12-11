@@ -121,8 +121,8 @@ def test_invalid_retention_never_starts_authorization(store, retention):
     assert not store[0]._pending and not store[0]._connections
 
 
-@pytest.mark.parametrize("field", [0, 1, 2])
-def test_retention_does_not_expand_tenant_user_or_login_ownership(store, field):
+@pytest.mark.parametrize("field", [0, 1])
+def test_retention_does_not_expand_tenant_or_user_ownership(store, field):
     result, _ = connect(store, retention="until_expiry")
     stranger = list(OWNER)
     stranger[field] = "another-scope"
@@ -296,9 +296,9 @@ def test_only_the_signed_connection_owner_can_execute_session_runs(
     if path == "runtime":
         for owner in (
             None,
-            (*OWNER[:2], "another-login"),
             ("another-tenant", *OWNER[1:]),
             (OWNER[0], "human:another-user", OWNER[2]),
+            *(((*OWNER[:2], "another-login"),) if retention == "page_session" else ()),
         ):
             with pytest.raises(AgentRuntimeError, match="authenticated provider"):
                 default_runtime(deps).step_once(
@@ -335,14 +335,17 @@ def test_only_the_signed_connection_owner_can_execute_session_runs(
             assert "authenticated provider" in response.text
     assert not calls and _execution_evidence() == before
     payload = {"operation": "step", "run_id": run["id"], "action_id": action["id"]}
-    body, headers = signed(payload, owner=(*OWNER[:2], "another-login"))
-    assert (
-        client.post("/provider-sessions", content=body, headers=headers).status_code
-        == 409
-    )
-    assert not calls and _execution_evidence() == before
-    # The same approved action remains usable through the authenticated owner.
-    body, headers = signed(payload)
+    if retention == "page_session":
+        body, headers = signed(payload, owner=(*OWNER[:2], "another-login"))
+        assert (
+            client.post("/provider-sessions", content=body, headers=headers).status_code
+            == 409
+        )
+        assert not calls and _execution_evidence() == before
+    # Retained access accepts the same verified human's fresh login, while the
+    # legacy page-session contract still requires the initiating login.
+    owner = (*OWNER[:2], "another-login") if retention == "until_expiry" else OWNER
+    body, headers = signed(payload, owner=owner)
     result = client.post("/provider-sessions", content=body, headers=headers)
     assert result.status_code == 200, result.text
     assert len(calls) == 2
@@ -375,7 +378,11 @@ def test_checkpoint_continuation_without_connection_owner_cannot_consume_saved_w
     connection[1][0] += 121
     connection[2][0] = Decimal("0.001")
     before = _execution_evidence()
-    for owner in (None, (*OWNER[:2], "another-login")):
+    for owner in (
+        None,
+        ("another-tenant", *OWNER[1:]),
+        (OWNER[0], "human:another-user", OWNER[2]),
+    ):
         with pytest.raises(AgentRuntimeError, match="authenticated provider"):
             default_runtime(deps).step_once(
                 run_id=run["id"],

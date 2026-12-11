@@ -8,7 +8,7 @@ import {
   listOperatorConversationCommands,
   sendOperatorConversationMessageStream,
 } from "../../lib/api";
-import type { OperatorConversationResponse } from "../../lib/operatorConversationTypes";
+import type { OperatorConversationResponse, OperatorCommandProposal, OperatorCommandReceipt } from "../../lib/operatorConversationTypes";
 import { OperatorConsoleChat } from "./OperatorConsoleChat";
 import { restoreWorkspaceMessages, mergeRecordedMessages, recordLiveAnswer } from "./operatorChatHistory";
 import type { WorkspaceHistory } from "../../lib/workspace";
@@ -123,6 +123,16 @@ function commandProposal(proposalId: string) {
   };
 }
 
+function reconciliationProposal(status: string): OperatorCommandProposal {
+  return { ...commandProposal("reconcile-saved-effect"), contract: "workflow.operator-command-proposal.v6", command_type: "reconcile_effect",
+    expires_at: "2099-01-01T00:00:00Z", source: { ...commandProposal("base").source, run_status: status },
+    parameters: { action_id: "failed-action", action_status: "failed", effect_execution_id: "effect-1", reconciliation: {
+      effect_execution_id: "effect-1", effect_status: "uncertain", approval_id: "approval-1", approval_envelope_digest: "a".repeat(64), effect_idempotency_key: "saved-effect",
+      authorization_snapshot_digest: "f".repeat(64), capability_name: "request_synthetic_validation", receipt_id: "validation-job:job-1", outputs: { validation_job_id: "job-1" },
+      outputs_hash: "b".repeat(64), evidence_digest: "c".repeat(64), evidence_id: "job-1", result_id: "result-1", verification_state: "verified", observed_outcome: "succeeded", projected_action_status: "executed",
+    } }, consequences: ["Record the existing effect outcome. The terminal run is preserved; no provider call or new effect is started."] };
+}
+
 describe("OperatorConsoleChat", () => {
   beforeEach(() => {
     sendMessage.mockReset();
@@ -154,6 +164,35 @@ describe("OperatorConsoleChat", () => {
       return response();
     });
   });
+
+  it.each((["failed", "completed", "canceled", "cancelled"] as const).flatMap((status) => ["durable", "answer"].map((source) => ({ status, source }))))(
+    "confirms $source reconciliation for a $status run without reviving work", async ({ status, source }) => {
+      const user = userEvent.setup(), committed = vi.fn();
+      const proposal = reconciliationProposal(status);
+      const page = await listCommands("run-1");
+      if (source === "durable") listCommands.mockResolvedValue({ ...page, records: [{ proposal, receipt: null }], count: 1, total_count: 1 });
+      else sendMessage.mockResolvedValueOnce(response({ interaction_mode: "proposal", command_proposal: proposal }));
+      render(<OperatorConsoleChat {...baseProps} run={{ ...run, status }} onCommandCommitted={committed} presentation={source === "durable" ? "workspace" : undefined} />);
+      if (source === "answer") {
+        await user.type(screen.getByLabelText("Ask about the selected run"), "Reconcile action failed-action");
+        await user.click(screen.getByRole("button", { name: "Ask" }));
+      }
+      const button = await screen.findByRole("button", { name: "Confirm reconciliation" });
+      expect(button).toBeEnabled();
+      expect(screen.getByText(/Current run:/)).toHaveTextContent(`Current run: ${status}`);
+      expect(confirmCommand).not.toHaveBeenCalled();
+      const receipt: OperatorCommandReceipt = { contract: "workflow.operator-command-receipt.v6", receipt_id: "reconciliation-receipt", proposal_id: proposal.proposal_id, proposal_digest: proposal.proposal_digest,
+        run_id: run.id, command_type: "reconcile_effect", outcome: "succeeded", resulting_run_status: status, event_ids: { command: "reconcile-command", lifecycle: "existing-effect-reconciled" },
+        acknowledgement: "existing_effect_outcome_recorded", propagation_state: "runtime_propagation_not_certified", completed_at: "2026-12-09T19:00:00Z", receipt_digest: "e".repeat(64), action_id: "failed-action", action_status: "executed", effect_execution_id: "effect-1", reconciliation: proposal.parameters.reconciliation, control_state_preserved: true };
+      confirmCommand.mockResolvedValue({ contract: "operator-command-confirmation.v1", run_id: run.id, proposal_id: proposal.proposal_id, receipt, command: {}, run: { ...run, status } });
+      listCommands.mockResolvedValue({ ...page, records: [{ proposal, receipt }], count: 1, total_count: 1 });
+      await user.click(button);
+      expect(confirmCommand).toHaveBeenCalledExactlyOnceWith(run.id, proposal.proposal_id, proposal.proposal_digest, "reconcile_effect", "failed-action", "effect-1");
+      await waitFor(() => expect(committed).toHaveBeenCalledOnce());
+      expect(screen.queryByRole("button", { name: "Confirm reconciliation" })).not.toBeInTheDocument();
+      if (source === "answer") expect(screen.getByLabelText("Existing effect outcome recorded receipt")).toHaveTextContent(`Recorded run status: ${status} · control state preserved`);
+    },
+  );
 
 
   it("shows verified creation separately from pending operator commands", async () => {

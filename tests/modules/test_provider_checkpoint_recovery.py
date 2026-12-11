@@ -16,6 +16,7 @@ from tests.modules.test_phase2_pilot_recovery import approve_first
 from tests.modules.test_provider_budget_evidence import paid
 from tests.modules.test_session_provider_connections import (
     KEY,
+    OWNER,
     _new_session_run,
     session_api as session_api,
     signed,
@@ -23,9 +24,10 @@ from tests.modules.test_session_provider_connections import (
 )
 
 
-def operation(client, run, action, op="step", **extra):
+def operation(client, run, action, op="step", *, owner=OWNER, **extra):
     body, headers = signed(
-        {"operation": op, "run_id": run["id"], "action_id": action["id"], **extra}
+        {"operation": op, "run_id": run["id"], "action_id": action["id"], **extra},
+        owner=owner,
     )
     return client.post("/provider-sessions", content=body, headers=headers)
 
@@ -394,6 +396,7 @@ def test_a_competing_owner_or_generic_resume_cannot_consume_checkpoint(pending):
     assert operation(client, run, action, "checkpoint").json()["available"]
 
 
+@pytest.mark.parametrize("pending", ["page_session", "until_expiry"], indirect=True)
 def test_concurrent_confirmations_have_one_continuation_owner(pending, monkeypatch):
     client, deps, connection, run, action, calls, state = pending
     connection[2][0] = Decimal("0.001")
@@ -425,6 +428,9 @@ def test_concurrent_confirmations_have_one_continuation_owner(pending, monkeypat
                 action,
                 "continue",
                 checkpoint_digest=state["checkpoint_digest"],
+                owner=(*OWNER[:2], "second-verified-login")
+                if connection[0].state(owner=OWNER)["retention"] == "until_expiry"
+                else OWNER,
             )
             assert second.status_code == 409 and len(calls) == 1
         finally:

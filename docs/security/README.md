@@ -46,13 +46,30 @@ blocked by the immutable beta release contract.
 Saved-run access renewal uses a separate signed provider-session operation and
 an immutable, expiring human review (migration 070). It preserves the creating
 human and original provider/model/budget, checks current membership and the
-connection-owning login, and revalidates the full private control snapshot under
-the final write lock. It creates no action approval, execution lease or effect.
+current verified login of the owning human, and revalidates the full private
+control snapshot under the final write lock. It creates no action approval,
+execution lease or effect.
 Both checkpoint recovery and between-action connection grants share a latest
 accepted-access projection. SQL request gates require that exact grant; older
 writers cannot bypass renewal or reuse a superseded key. The focused executable
 portfolio is `tests/modules/test_provider_connection_renewal.py`. Existing beta
 exclusions and planned global reservation controls are unchanged.
+
+Migration 071 adds approval-refresh operations to the existing body-bound
+`provider-session.v1` audience. The current creating human and tenant role are
+required, even for receipt replay. An immutable ten-minute proposal binds the
+exact expired approval, action, completion evidence, registry and saved work;
+confirmation rechecks these under one write lock. It expires old authority and
+requests new authority without granting approval, dispatching a model call or
+changing budget/access grants. Started/uncertain effects, recorded provider
+work, terminal completion, sealed budgets and changed scope fail closed. The
+focused portfolio is `tests/modules/test_approval_expiry_recovery.py`; these
+supplementary checks change no broader security control status.
+
+Approval refresh checks membership and role in the run's tenant. Human principal
+identities are global; visiting another authorized tenant may update their last
+registered tenant and must not change authority over an existing run. The
+storage guard does not use that registry field as membership authority.
 
 The Phase 2.1 operator gateway accepts normal browser traffic only through the
 same-origin Clerk/mock-authenticated web BFF. The BFF replaces request identity
@@ -123,8 +140,16 @@ effects still block. Replacement keys retain the model, wait for the previous
 native key expiry, and receive only the unused credit allowance. Credentials
 remain RAM-only. Explicit time-bounded connections survive UI detachment until
 their unchanged provider/one-hour deadline or authenticated disconnect. Tenant
-switch and logout clear local access; current human/tenant/Clerk-session checks
-still prevent another scope from reading or spending the retained credential.
+switch and logout clear local access. A fresh Clerk login by the same currently
+authorized human in that tenant can restore the exact live retained connection;
+another user or tenant cannot. Current membership, role, active-principal and
+signed operation/body/login assertions remain required. Restoration changes no
+key, binding, deadline, budget, approval or paid-response evidence. Pending OAuth
+callbacks remain pinned to the initiating login and PKCE state, while overlapping
+account authorizations cannot replace a live retained connection. New-login
+disconnect is effective for that account's retained access; legacy page-session
+connections keep their original exact-login isolation. See
+`tests/modules/test_provider_connection_signin_restore.py`.
 The runtime requires the signed provider handler's verified connection owner
 before leasing or continuing any session-connected run, closing compatibility
 step/command/tick and scheduler bypasses without trusting body identity fields.

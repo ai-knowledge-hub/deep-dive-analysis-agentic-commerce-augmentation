@@ -16,6 +16,7 @@ from application.services.agent_runtime.runtime.audit import record_action_event
 from application.services.agent_runtime.runtime.payloads import hash_payload
 from application.services.agent_runtime.runtime.status import apply_stopping_condition
 from application.services.agent_runtime.runtime.stopping import StopDecision
+from application.services.agent_runtime.approval_requests import replace_expired_request
 
 
 def capability_error_code(error):
@@ -62,7 +63,33 @@ def record_approval_authorization_failure(
     action: Dict[str, Any],
     error: ApprovalAuthorizationError,
     state: AuthorizedExecutionState,
-) -> None:
+    lock_token: str | None = None,
+) -> bool:
+    if error.code == "approval_expired" and not state.effect_invoked and lock_token:
+        try:
+            deps.approval_ledger.pause_expired_approval(
+                tenant_id=run["client_id"],
+                workflow_id=run["id"],
+                action_id=action["id"],
+                lock_token=lock_token,
+                event=denial_event(
+                    run=run, action=action, error=error, phase=state.phase
+                ),
+                replace_request=lambda key: replace_expired_request(
+                    deps=deps,
+                    run=deps.agent_runs.get_agent_run(run_id=run["id"]),
+                    action=deps.agent_actions.get_agent_action(action_id=action["id"]),
+                    principal_id=run["principal_id"],
+                    idempotency_key=key,
+                ),
+            )
+        except ValueError as exc:
+            error = ApprovalAuthorizationError(
+                f"Elapsed approval needs separate recovery: {exc}",
+                code="approval_refresh_blocked",
+            )
+        else:
+            return True
     if state.effect_invoked:
         mark_authorized_effect_uncertain(
             deps=deps,
@@ -88,6 +115,7 @@ def record_approval_authorization_failure(
         is_policy_event=True,
         emit_action_event=False,
     )
+    return False
 
 
 def record_capability_failure(

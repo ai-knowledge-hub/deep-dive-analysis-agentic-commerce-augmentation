@@ -19,6 +19,18 @@ class ConnectionUnavailable(ValueError):
     pass
 
 
+def _same_owner(saved, owner, retention):
+    # Only completed, explicitly retained access survives a login change. OAuth
+    # callbacks still require their exact initiating login and one-time state.
+    return saved == owner or (
+        retention == "until_expiry"
+        and isinstance(owner, (tuple, list))
+        and len(owner) == 3
+        and all(isinstance(part, str) and part for part in owner)
+        and saved[:2] == tuple(owner[:2])
+    )
+
+
 @dataclass(repr=False)
 class Connection:
     identity: str
@@ -98,14 +110,26 @@ class SessionConnections:
         with self._lock:
             self._purge()
             if any(
-                c.owner == owner and c.retention == "until_expiry"
+                c.owner[:2] == owner[:2]
+                and (c.retention == "until_expiry" or retention == "until_expiry")
                 for c in self._connections.values()
             ):
                 raise ValueError(
                     "Restore the existing demo connection or explicitly disconnect it first"
                 )
             self._pending = {
-                k: v for k, v in self._pending.items() if v["owner"] != owner
+                k: v
+                for k, v in self._pending.items()
+                if not (
+                    v["owner"] == owner
+                    or (
+                        v["owner"][:2] == owner[:2]
+                        and (
+                            v["retention"] == "until_expiry"
+                            or retention == "until_expiry"
+                        )
+                    )
+                )
             }
             if len(self._pending) + len(self._connections) >= self.CAPACITY:
                 raise ValueError(
@@ -239,7 +263,8 @@ class SessionConnections:
             (
                 c
                 for c in self._connections.values()
-                if c.owner == owner and (identity is None or c.identity == identity)
+                if _same_owner(c.owner, owner, c.retention)
+                and (identity is None or c.identity == identity)
             ),
             None,
         )
@@ -276,11 +301,13 @@ class SessionConnections:
     def disconnect(self, *, owner):
         with self._lock:
             for identity, connection in list(self._connections.items()):
-                if connection.owner == owner:
+                if _same_owner(connection.owner, owner, connection.retention):
                     connection.key = ""
                     del self._connections[identity]
             self._pending = {
-                k: v for k, v in self._pending.items() if v["owner"] != owner
+                k: v
+                for k, v in self._pending.items()
+                if not _same_owner(v["owner"], owner, v["retention"])
             }
             return {"connected": False}
 

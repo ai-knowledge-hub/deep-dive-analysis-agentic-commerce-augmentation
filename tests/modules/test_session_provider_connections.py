@@ -131,10 +131,16 @@ def session_api(workspace_api, store, monkeypatch):
     return client, deps, store
 
 
-def test_pkce_state_is_one_time_owner_bound_and_never_returns_a_secret(store):
+@pytest.mark.parametrize("retention", ["page_session", "until_expiry"])
+def test_pkce_state_is_one_time_owner_bound_and_never_returns_a_secret(
+    store, retention
+):
     manager = store[0]
     start = manager.begin(
-        owner=OWNER, callback="http://localhost/callback", ceiling="5"
+        owner=OWNER,
+        callback="http://localhost/callback",
+        ceiling="5",
+        retention=retention,
     )
     query = parse_qs(urlparse(start["authorization_url"]).query)
     pending = manager._pending[query["state"][0]]
