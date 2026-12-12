@@ -187,6 +187,10 @@ The outcome follows the recorded dialogue and precedes the composer. A progress
 link jumps to it in long conversations. It distinguishes internal screening
 from assistant observations and merchant outcomes, retains uncertainty, and
 offers a review-only link to the existing buyer diagnostic and its export.
+The destination reads the exact tenant-scoped experiment independently of the
+recent list and current product filter. Missing or unreadable targets block the
+workspace explicitly. The diagnostic fragment is focused and scrolled after its
+initial read settles, without moving focus again during later report edits.
 Further work keeps separate plan/approval requirements. Completed/canceled
 runs no longer request provider reconnection; valid terminal effect-reconciliation
 proposals remain confirmable. No model call, new execution path or migration

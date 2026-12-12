@@ -49,8 +49,9 @@ for (const width of [1280, 390]) for (const found of [true, false]) {
     await expect(page.getByText("Loading the saved experiment…", { exact: true })).toBeVisible();
     showTarget();
     if (!found) {
-      await expect(page.getByRole("alert")).toContainText("The saved experiment was not found in this tenant");
-      await expect(page.getByRole("alert")).toContainText("No other experiment has been selected");
+      const missing = page.getByRole("main").getByRole("alert");
+      await expect(missing).toContainText("The saved experiment was not found in this tenant");
+      await expect(missing).toContainText("No other experiment has been selected");
       await expect(page.locator("#product-diagnostic")).toHaveCount(0);
       expect(diagnosticReads).toEqual([]);
       expect(unexpectedWrites).toEqual([]);
