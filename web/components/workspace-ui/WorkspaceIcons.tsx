@@ -1,26 +1,28 @@
 import React from "react";
-export function ScoutMark({ small = false }: { small?: boolean }) {
+export function ScoutMark({ small = false, pending = false }: { small?: boolean; pending?: boolean }) {
   return (
     <svg
       className={small ? "scout-mark scout-mark--small" : "scout-mark"}
       viewBox="0 0 48 48"
-      role="img"
-      aria-label="Scout, commerce assistant"
+      role={pending ? undefined : "img"}
+      aria-hidden={pending || undefined}
+      aria-label={pending ? undefined : "Scout, commerce assistant"}
     >
       <rect x="2" y="2" width="44" height="44" fill="var(--workspace-canvas, var(--preview-canvas))" />
       {[0, 1, 2, 3].map((ring) => (
-        <rect
-          key={ring}
-          x={4 + ring * 5}
-          y={4 + ring * 5}
-          width={40 - ring * 10}
-          height={40 - ring * 10}
-          rx={9 - ring * 2}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          transform={`rotate(${ring * 8} 24 24)`}
-        />
+        <g key={ring} className={pending && ring >= 2 ? "scout-mark-inner" : undefined}>
+          <rect
+            x={4 + ring * 5}
+            y={4 + ring * 5}
+            width={40 - ring * 10}
+            height={40 - ring * 10}
+            rx={9 - ring * 2}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            transform={`rotate(${ring * 8} 24 24)`}
+          />
+        </g>
       ))}
     </svg>
   );

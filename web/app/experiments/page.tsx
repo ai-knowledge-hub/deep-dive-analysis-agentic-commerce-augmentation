@@ -7,6 +7,7 @@ import { useTenant } from "../../components/tenant/TenantProvider";
 import { RunExperimentResults } from "../../components/experiments/RunExperimentResults";
 import ExperimentHistoryWorkspace from "./ExperimentHistoryWorkspace";
 import { SavedExperimentBoundary } from "../../components/experiments/SavedExperimentBoundary";
+import { conversationReturn } from "../../lib/routes";
 
 function ExperimentView() {
   const params = useSearchParams();
@@ -19,7 +20,7 @@ function ExperimentView() {
     return <RunExperimentResults runId={runId} experimentId={experimentId} clientId={clientId} userId={user?.id ?? null} />;
   }
   if (experimentId) return <SavedExperimentBoundary key={JSON.stringify([clientId, user?.id, experimentId])}
-    experimentId={experimentId} clientId={clientId} userId={user?.id ?? null} backHref="/">
+    experimentId={experimentId} clientId={clientId} userId={user?.id ?? null} backHref={conversationReturn(params) ?? "/"}>
     {(experiment) => <ExperimentHistoryWorkspace linkedExperiment={experiment} />}
   </SavedExperimentBoundary>;
   return <ExperimentHistoryWorkspace />;

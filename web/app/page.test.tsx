@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "./page";
+import { WorkspaceDrafts } from "../components/workspace/WorkspaceDrafts";
 const api = vi.hoisted(() => ({ listAgentRuns: vi.fn(), clientId: "tenant-1", userId: "human" as string | null }));
 vi.mock("../lib/auth", () => ({ useAppUser: () => ({ user: api.userId ? { id: api.userId } : null }) }));
 vi.mock("../components/tenant/TenantProvider", () => ({ useTenant: () => ({ clientId: api.clientId }) }));
@@ -28,8 +29,45 @@ beforeEach(() => {
     return new Response(JSON.stringify({ state: "proposed", session_id: "session", run_id: null, proposal }));
   });
 });
-afterEach(() => { global.fetch = originalFetch; });
+afterEach(() => { global.fetch = originalFetch; vi.unstubAllEnvs(); });
 describe("primary conversation workspace", () => {
+  it("keeps the example editable and opens provider setup without submitting any work", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SESSION_PROVIDERS_REQUIRED", "true");
+    const user = userEvent.setup();
+    const prior = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true, value(this: HTMLDialogElement) { this.open = true; },
+    });
+    try {
+      render(<HomePage />);
+      await user.click(screen.getByRole("button", { name: /Try an example/ }));
+      const input = screen.getByLabelText("Your objective");
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue("Compare my new product description with the original.");
+      await user.click(screen.getByRole("button", { name: "Set up AI access" }));
+      expect(screen.getByRole("dialog", { name: "AI providers" })).toBeVisible();
+      expect(vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).operation)).toEqual(["list"]);
+    } finally {
+      if (prior) Object.defineProperty(HTMLDialogElement.prototype, "showModal", prior);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    }
+  });
+
+  it.each(["same", "tenant", "user"])("restores only a scoped draft across a report visit (%s)", async (change) => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/?conversation=session");
+    const tree = (home: boolean) => <WorkspaceDrafts>{home ? <HomePage /> : <p>Report</p>}</WorkspaceDrafts>;
+    const view = render(tree(true));
+    await screen.findByRole("button", { name: "Confirm and create run" });
+    await user.type(screen.getByLabelText("Your objective"), "Private question");
+    view.rerender(tree(false));
+    if (change === "tenant") api.clientId = "new-tenant";
+    if (change === "user") api.userId = "new-user";
+    view.rerender(tree(true));
+    await screen.findByRole("button", { name: "Confirm and create run" });
+    expect(screen.getByLabelText("Your objective")).toHaveValue(change === "same" ? "Private question" : "");
+    expect(location.href).not.toContain("Private");
+  });
   it("requires separate creation confirmation and then continues the same conversation", async () => {
     const user = userEvent.setup(); render(<HomePage />);
     expect(screen.getByRole("heading", { name: "What would you like to improve?" })).toBeInTheDocument();

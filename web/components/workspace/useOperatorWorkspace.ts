@@ -4,6 +4,7 @@ import {
   workspaceRequest, type WorkspaceHistory, type WorkspaceList, type WorkspaceMessage,
 } from "../../lib/workspace";
 
+import { useWorkspaceDrafts } from "./WorkspaceDrafts";
 import { refreshWorkspaceHistory, prependWorkspaceHistory } from "./workspaceHistory";
 import { useAIProviders, type ProviderSession } from "../providers/AIProvidersContext";
 
@@ -23,6 +24,18 @@ function olderPageRequest(history: WorkspaceHistory | null, id: string | null, l
 function providerPayload(runId: string | null | undefined, session?: ProviderSession) {
   return !runId && session?.connected && session.model ? { provider_connection_id: session.connection_id } : {};
 }
+function restoreDraft(id: string, result: WorkspaceHistory, saved: Map<string, string> | null,
+  setDrafts: React.Dispatch<React.SetStateAction<Record<string, string>>>) {
+  const value = saved?.get(id);
+  if (value && result.session_id === id) setDrafts((current) => ({ ...current, [id]: value }));
+}
+function initialDestination() {
+  const { search, hash } = window.location;
+  return {
+    id: new URLSearchParams(search).get("conversation"),
+    fragment: hash === "#workspace-outcome" ? hash : "",
+  };
+}
 export function useOperatorWorkspace(clientId: string, userId: string | null) {
   const providers = useAIProviders();
   const [history, setHistory] = useState<WorkspaceHistory | null>(null);
@@ -32,14 +45,14 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
   const [error, setError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [generation, setGeneration] = useState(0);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const scope = JSON.stringify([clientId, userId]);
+  const { drafts, setDrafts, saved, updateDraft } = useWorkspaceDrafts(scope);
   const activeScope = useRef(scope);
   const inScope = activeScope.current === scope;
   const readVersion = useRef(0);
   const epoch = useRef(0);
   const busyRef = useRef(false);
-  const initialSession = useRef(typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("conversation"));
+  const destination = useRef<ReturnType<typeof initialDestination> | null>(null);
   const abort = useRef<AbortController | null>(null);
   const session = useRef<string | null>(null);
   const objective = useRef("");
@@ -56,25 +69,29 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
     if (epoch.current !== request || readVersion.current !== version) return;
     setHistory((current) => preserve ? refreshWorkspaceHistory(current, result) : result);
     session.current = id;
+    restoreDraft(id, result, saved, setDrafts);
     objective.current = [...result.turns].reverse().find((turn) => turn.speaker === "user")?.content ?? "";
     const latest = [...result.turns].reverse().find((turn) => turn.metadata?.workspace_result);
     setReply(latest?.metadata.workspace_result ?? null);
-  }, [clientId]);
+  }, [clientId, saved, setDrafts]);
   const reset = useCallback(() => {
     epoch.current += 1;
     abort.current?.abort();
     session.current = null;
     objective.current = "";
-    initialSession.current = null;
+    destination.current = { id: null, fragment: "" };
     busyRef.current = false;
     setGeneration((value) => value + 1);
     setDrafts((current) => ({ ...current, new: "" }));
     setHistory(null); setReply(null); setBusy(false); setError(null); setLoadingOlder(false);
     window.history.replaceState(null, "", "/");
-  }, []);
+  }, [setDrafts]);
   useEffect(() => {
-    const id = initialSession.current;
-    reset(); initialSession.current = id;
+    // Next commits the browser URL after render. Read it once on mount and
+    // retain it through StrictMode replay and asynchronous tenant selection.
+    const target = destination.current ?? initialDestination();
+    const { id, fragment } = target;
+    reset(); destination.current = target;
     activeScope.current = scope; setDrafts({});
     setConversations(EMPTY);
     if (!clientId || !userId) return;
@@ -87,8 +104,8 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
       busyRef.current = true; setBusy(true);
       void load(id, controller.signal).then(() => {
         if (controller.signal.aborted) return;
-        initialSession.current = null;
-        window.history.replaceState(null, "", `/?conversation=${encodeURIComponent(id)}`);
+        destination.current = { id: null, fragment: "" };
+        window.history.replaceState(null, "", `/?conversation=${encodeURIComponent(id)}${fragment}`);
       }).catch((e) => {
         if (!controller.signal.aborted) setError(String(e.message));
       }).finally(() => {
@@ -96,7 +113,7 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
       });
     }
     return () => { epoch.current += 1; controller.abort(); };
-  }, [clientId, userId, scope, list, load, reset]);
+  }, [clientId, userId, scope, list, load, reset, setDrafts]);
 
   async function select(id: string) {
     epoch.current += 1; abort.current?.abort();
@@ -128,7 +145,7 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
       window.history.replaceState(null, "", `/?conversation=${encodeURIComponent(result.session_id)}`);
       await load(result.session_id, controller.signal, true);
       if (epoch.current !== request) return;
-      if (payload.operation === "message") setDrafts((current) => ({ ...current, [sourceDraftKey]: "" }));
+      if (payload.operation === "message") updateDraft(sourceDraftKey, "");
       await list(controller.signal);
       if (epoch.current === request && payload.operation === "message") setReply(result);
     } catch (e) {
@@ -171,7 +188,7 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
   return {
     ...scopedView(inScope, history, conversations, reply, error, drafts, session.current),
     ready: inScope && Boolean(clientId && userId), busy, generation,
-    setDraft: (value: string) => { const key = session.current ?? "new"; setDrafts((current) => ({ ...current, [key]: value })); },
+    setDraft: (value: string) => updateDraft(session.current ?? "new", value),
     reset, select, send, confirm, refresh, loadOlderTurns, loadingOlder,
     choose: (id: string) => send(objective.current, id),
     open: (runId: string) => perform({ operation: "open", run_id: runId }),

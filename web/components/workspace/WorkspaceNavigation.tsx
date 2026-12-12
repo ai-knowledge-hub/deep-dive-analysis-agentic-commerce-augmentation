@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { fromConversation } from "../../lib/routes";
 import React, { useState } from "react";
 import { ScoutMark, WorkspaceIcon } from "../workspace-ui/WorkspaceIcons";
 import type { WorkspaceList } from "../../lib/workspace";
@@ -28,8 +29,8 @@ export function WorkspaceNavigation({ conversations, activeId, onNew, onSelect, 
     </nav>
     <div className="workspace-sidebar-footer">
       <details className="workspace-advanced"><summary>Advanced workspace</summary><nav aria-label="Control plane">
-        <Link href="/inbox">Inbox</Link><Link href="/runs">Runs</Link><Link href="/interventions">Interventions</Link><Link href="/learnings">Insights</Link><Link href="/lab">Lab</Link>
-        <Link href="/alignment">Alignment</Link><Link href="/evidence">Evidence</Link><Link href="/simulation">Simulation</Link><Link href="/experiments">Experiments</Link><Link href="/validation">Validation</Link><Link href="/overview">Overview</Link>
+        <Link href="/inbox">Inbox</Link><Link href={fromConversation("/runs", activeId)}>Runs</Link><Link href="/interventions">Interventions</Link><Link href="/learnings">Insights</Link><Link href="/lab">Lab</Link>
+        <Link href="/alignment">Alignment</Link><Link href="/evidence">Evidence</Link><Link href="/simulation">Simulation</Link><Link href={fromConversation("/experiments", activeId)}>Experiments</Link><Link href="/validation">Validation</Link><Link href="/overview">Overview</Link>
       </nav></details>
       <button onClick={onTheme}><WorkspaceIcon name="sun" />{dark ? "Light appearance" : "Dark appearance"}</button>
       <WorkspaceAccount dark={dark} />

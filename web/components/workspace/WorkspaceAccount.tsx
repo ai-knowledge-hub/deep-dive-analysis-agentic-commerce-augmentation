@@ -38,7 +38,7 @@ export function WorkspaceAccount({ dark = false }: { dark?: boolean }) {
         <option value="">None</option>{brand?.products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
     </details>}
-    <AIProvidersDialog open={providersOpen} onClose={() => setProvidersOpen(false)} />
+    {providersOpen && <AIProvidersDialog open onClose={() => setProvidersOpen(false)} />}
     {isMockAuthEnabled() ? <><button type="button" onClick={() => setProvidersOpen(true)}>AI providers</button><small>Mock auth active</small></> : <div className="workspace-auth">
       <SignedOut><SignInButton /><SignUpButton /></SignedOut><SignedIn><UserButton appearance={appearance}><UserButton.MenuItems><UserButton.Action label="AI providers" labelIcon={<span aria-hidden="true">◇</span>} onClick={() => setProvidersOpen(true)} /></UserButton.MenuItems></UserButton></SignedIn>
     </div>}
