@@ -21,7 +21,7 @@ function ExperimentView() {
   }
   if (experimentId) return <SavedExperimentBoundary key={JSON.stringify([clientId, user?.id, experimentId])}
     experimentId={experimentId} clientId={clientId} userId={user?.id ?? null} backHref={conversationReturn(params) ?? "/"}>
-    {(experiment) => <ExperimentHistoryWorkspace linkedExperiment={experiment} />}
+    {(experiment, refresh) => <ExperimentHistoryWorkspace linkedExperiment={experiment} onExperimentChanged={refresh} />}
   </SavedExperimentBoundary>;
   return <ExperimentHistoryWorkspace />;
 }
