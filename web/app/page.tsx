@@ -15,7 +15,7 @@ export default function HomePage() {
   const [runList, setRunList] = useState<{ scope: string; runs: AgentRun[] }>({ scope: "", runs: [] });
   useEffect(() => {
     let active = true; setRunList({ scope, runs: [] });
-    void listAgentRuns({ limit: 100 }).then((result) => { if (active) setRunList({ scope, runs: result.runs }); }).catch(() => { if (active) setRunList({ scope, runs: [] }); });
+    void listAgentRuns({ limit: 100 }).then((result) => { if (active) setRunList({ scope, runs: Array.isArray(result.runs) ? result.runs : [] }); }).catch(() => { if (active) setRunList({ scope, runs: [] }); });
     return () => { active = false; };
   }, [clientId, user?.id, scope]);
   return <OperatorWorkspace workspace={workspace} runs={runList.scope === scope ? runList.runs : []} userId={user?.id ?? null} />;

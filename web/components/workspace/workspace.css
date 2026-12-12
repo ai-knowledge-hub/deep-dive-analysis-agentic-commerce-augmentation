@@ -108,3 +108,15 @@
 .commerce-workspace .operator-chat__proposal { scroll-margin-top: 100px; }
 
 .workspace-chat .operator-chat__message { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.workspace-outcome { border-top: 1px solid var(--workspace-line); margin: 28px 0; padding: 24px 0; overflow-wrap: anywhere; scroll-margin-top: 180px; }
+.workspace-outcome h2 { margin: 8px 0 16px; font-size: 24px; letter-spacing: -.02em; }
+.workspace-outcome h3 { margin: 24px 0 8px; font-size: 15px; }
+.workspace-outcome p, .workspace-outcome li { line-height: 1.65; }
+.workspace-outcome-measurements { padding-left: 20px; display: grid; gap: 12px; }
+.workspace-outcome details { margin: 16px 0; }
+.workspace-outcome summary { cursor: pointer; font-size: 13px; }
+.workspace-outcome-primary { display: inline-block; margin: 4px 0 12px; padding: 10px 16px; border: 1px solid currentColor; border-radius: 6px; font-size: 14px; text-decoration: none; }
+.workspace-outcome-primary:hover { background: var(--workspace-accent-soft); }
+.workspace-outcome-primary:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+@media (max-width: 860px) { .workspace-outcome { scroll-margin-top: 96px; } }

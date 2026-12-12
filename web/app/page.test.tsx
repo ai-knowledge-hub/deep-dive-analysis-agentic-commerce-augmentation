@@ -43,6 +43,14 @@ describe("primary conversation workspace", () => {
     expect(screen.getByLabelText("Run supervision")).toHaveTextContent("Improve product performance");
     expect(screen.getByText(/does not mean the objective is complete/)).toBeInTheDocument();
   });
+  it("can open a saved conversation when the recent run list is missing", async () => {
+    api.listAgentRuns.mockResolvedValue({});
+    created = true;
+    window.history.replaceState(null, "", "/?conversation=session");
+    render(<HomePage />);
+    expect(await screen.findByLabelText("Run supervision")).toHaveTextContent("session");
+  });
+
   it("restores a durable bound conversation from its URL", async () => {
     created = true; window.history.replaceState(null, "", "/?conversation=session"); render(<HomePage />);
     expect(await screen.findByLabelText("Run supervision")).toHaveTextContent("session");

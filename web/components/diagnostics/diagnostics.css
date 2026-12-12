@@ -1,6 +1,7 @@
 .diagnostic-panel {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+  scroll-margin-block-start: 1rem;
 }
 
 .diagnostic-panel .panel__form {

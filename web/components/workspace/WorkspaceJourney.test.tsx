@@ -38,6 +38,31 @@ beforeEach(() => {
   commands.mockResolvedValue({ run_id: "run", records: [], page: { has_more: false, next_cursor: null }, total_count: 0 } as never);
 });
 describe("live workspace combined behavior", () => {
+  it("places the saved outcome after the dialogue, restores it on refresh and removes stale charges", async () => {
+    const user = userEvent.setup();
+    const outcome = { contract: "workspace-outcome.v1", scope: { tenant_id: "tenant", workflow_id: "run" }, state: "current",
+      completion: { verified: true, status: "complete", decision_id: "verified", evaluated_at: null },
+      charges: { observed_charge: "0.02014525", included_reported_request_count: 10, total_request_count: 10 },
+      measurements: [], next_decision: "Collect fresh buyer evidence.", limitations: [], warnings: [] };
+    let stale = false;
+    request.mockImplementation(async (_client, payload) => payload.operation === "list" ? { conversations: [], has_more: false } : {
+      ...latest, run: { ...latest.run!, client_id: "tenant", status: "completed" },
+      outcome: stale ? { ...outcome, state: "stale" } : outcome,
+    });
+    render(<Journey />);
+    const completed = await screen.findByRole("heading", { name: "Run completed" });
+    expect(screen.getByRole("link", { name: "View saved outcome" })).toHaveAttribute("href", "#workspace-outcome");
+    expect(screen.getByText(answer.answer).compareDocumentPosition(completed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(completed.compareDocumentPosition(screen.getByLabelText("Ask about the selected run")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Next step" })).not.toBeInTheDocument();
+    expect(screen.getByText(/0.02014525 OpenRouter credits/)).toBeVisible();
+    stale = true;
+    await user.click(screen.getByRole("button", { name: "Refresh run progress" }));
+    expect(await screen.findByRole("heading", { name: "Completion not verified" })).toBeVisible();
+    expect(screen.queryByText(/0.02014525/)).not.toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
   it("restores an expired pending review and prepares a fresh decision for the same action", async () => {
     const user = userEvent.setup();
     const proposal = { proposal_id: "expired-review", proposal_digest: "b".repeat(64), command_type: "approve", expires_at: "2020-01-01", parameters: { action_id: action.id }, source: { active_graph_revision: 1 }, consequences: ["Approval executes nothing"] } as unknown as OperatorCommandProposal;

@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppUser } from "../../lib/auth";
 import type {
+  Experiment,
   BrandBelief,
   ExperimentMetric,
   ExperimentRun,
@@ -68,7 +69,13 @@ import {
   buildValidationHref,
 } from "../../lib/routes";
 
-function ExperimentsPageContent() {
+type Props = { linkedExperiment?: Experiment };
+function experimentSubtitle(experiment: Experiment | undefined, productName: string | null) {
+  if (experiment) return `Saved experiment: ${experiment.name}`;
+  return productName ? `Experiment results for ${productName}` : "Track query batteries, variants, and outcomes.";
+}
+
+function ExperimentsPageContent({ linkedExperiment }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAppUser();
@@ -91,7 +98,7 @@ function ExperimentsPageContent() {
     "list" | "timeline" | "trends"
   >("list");
 
-  const [selectedExperimentId, setSelectedExperimentId] = useState<string | null>(null);
+  const [selectedExperimentId, setSelectedExperimentId] = useState<string | null>(linkedExperiment?.id ?? null);
   const [runningVariantId, setRunningVariantId] = useState<string | null>(null);
   const [experimentRunMode, setExperimentRunMode] = useState<
     "simulation" | "retrieval_backed"
@@ -309,19 +316,9 @@ function ExperimentsPageContent() {
     markRestored();
   }, [markRestored, restoreDraft]);
 
-  useEffect(() => {
-    const targetId = searchParams.get("experiment_id");
-    if (!targetId) return;
-    if (selectedExperimentId === targetId) return;
-    const match = experiments.find((item) => item.id === targetId);
-    if (match) {
-      setSelectedExperimentId(match.id);
-    }
-  }, [experiments, searchParams, selectedExperimentId]);
-
   const selectedExperiment = useMemo(
-    () => experiments.find((item) => item.id === selectedExperimentId) ?? null,
-    [experiments, selectedExperimentId],
+    () => linkedExperiment?.id === selectedExperimentId ? linkedExperiment : experiments.find((item) => item.id === selectedExperimentId) ?? null,
+    [experiments, selectedExperimentId, linkedExperiment],
   );
   const {
     queries,
@@ -1542,11 +1539,7 @@ function ExperimentsPageContent() {
         <div className="detail">
           <DetailHeader
             title="Experiments"
-            subtitle={
-              productName
-                ? `Experiment results for ${productName}`
-                : "Track query batteries, variants, and outcomes."
-            }
+            subtitle={experimentSubtitle(linkedExperiment, productName)}
             onMenu={() => setSidebarOpen(true)}
             onBack={() => router.push(experimentBackHref)}
             actions={
@@ -1993,10 +1986,10 @@ function ExperimentsPageContent() {
   );
 }
 
-export default function ExperimentsPage() {
+export default function ExperimentsPage({ linkedExperiment }: Props) {
   return (
     <Suspense fallback={null}>
-      <ExperimentsPageContent />
+      <ExperimentsPageContent linkedExperiment={linkedExperiment} />
     </Suspense>
   );
 }

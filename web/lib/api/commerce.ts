@@ -399,6 +399,17 @@ export async function addBatteryQuery(
   });
 }
 
+export async function getExperiment(
+  experimentId: string,
+  clientId: string,
+  userId?: string | null,
+  signal?: AbortSignal,
+): Promise<{ experiment: Experiment }> {
+  const params = new URLSearchParams({ client_id: clientId });
+  if (userId) params.set("user_id", userId);
+  return request(`/experiments/${encodeURIComponent(experimentId)}?${params}`, { signal });
+}
+
 export async function listExperiments(
   userId?: string | null,
   productId?: string | null,

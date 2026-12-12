@@ -1,5 +1,13 @@
 # Safety Analysis
 
+The saved outcome handoff is an observation-only projection of canonical
+completion, receipt-linked screening measurements and bounded provider charges.
+A second snapshot fence suppresses changed results. Unknown charges and
+unverified completion stay explicit, and suggested follow-up grants no execution
+authority. `tests/modules/test_workspace_outcome.py` and the workspace frontend
+portfolio exercise these presentation boundaries; broader control statuses
+and human-usability gates are unchanged.
+
 Sequential completion policy v2 distinguishes historical action proof from
 current external facts through versioned criteria freshness (ADR 0002).
 Receipt-only saved-run closure verifies the full completed set under one write

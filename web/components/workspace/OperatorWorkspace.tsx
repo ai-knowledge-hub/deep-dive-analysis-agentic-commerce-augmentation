@@ -8,6 +8,7 @@ import { RunCreationDecision } from "./RunCreationDecision";
 import { useOperatorWorkspace } from "./useOperatorWorkspace";
 import { WorkspaceShell } from "./WorkspaceShell";
 import { WorkspaceDetails } from "./WorkspaceDetails";
+import { WorkspaceOutcome } from "./WorkspaceOutcome";
 import { SessionRunControls } from "../providers/SessionRunControls";
 import { useAIProviders } from "../providers/AIProvidersContext";
 
@@ -33,11 +34,13 @@ export function OperatorWorkspace({ workspace, runs, userId }: {
       {history?.has_more && <p className="workspace-note">Older creation proposals are outside this view. The latest 100 are shown.</p>}
       {history?.run ? <>
         <div className="workspace-run-progress"><span>Run status: {history.run.status}</span><button type="button" disabled={busy} onClick={() => void workspace.refresh()}>Refresh run progress</button>
+          {(history.outcome || ["completed", "failed", "canceled", "cancelled"].includes(history.run.status ?? "")) && <a href="#workspace-outcome">View saved outcome</a>}
           <small>Snapshot: {history.as_of ? new Date(history.as_of).toLocaleString() : "loaded from the server"}. Completion requires verified evidence.</small></div>
         <details className="workspace-creation-record"><summary>Run creation decision</summary><RunCreationDecision proposal={history.confirmed_proposal ?? null} receipt={workspace.receipt} busy={busy} onConfirm={() => void workspace.confirm()} /></details>
         {history.actions_has_more && <p>The action list is partial. Inspect Runs for older actions.</p>}
         <OperatorConsoleChat key={`${workspace.generation}:${history.session_id}`} run={history.run} actions={history.actions} events={history.events} userId={userId}
           selectedAction={null} nextRecommendedAction={{ action: null, guardrails: [], hint: "Ask about the next action" }} presentation="workspace" detailsTarget={evidenceTarget}
+          outcomeContent={<WorkspaceOutcome run={history.run} outcome={history.outcome} />}
           draftValue={workspace.draft} onDraftChange={workspace.setDraft} showCreationDecision={false} initialSessionId={history.session_id} initialMessages={messages} executionControls={<SessionRunControls key={history.run.id} run={history.run} actions={history.actions} onRefresh={workspace.refresh} />} onCommandCommitted={workspace.refresh} />
       </> : <>
         {(history?.turns ?? []).map((turn) => <div className={`workspace-message workspace-message--${turn.speaker}`} key={turn.id}><small>{turn.speaker === "user" ? "You" : "Scout"}</small><p>{turn.content}</p></div>)}

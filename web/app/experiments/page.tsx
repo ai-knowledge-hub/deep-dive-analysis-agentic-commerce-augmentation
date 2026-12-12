@@ -6,6 +6,7 @@ import { useAppUser } from "../../lib/auth";
 import { useTenant } from "../../components/tenant/TenantProvider";
 import { RunExperimentResults } from "../../components/experiments/RunExperimentResults";
 import ExperimentHistoryWorkspace from "./ExperimentHistoryWorkspace";
+import { SavedExperimentBoundary } from "../../components/experiments/SavedExperimentBoundary";
 
 function ExperimentView() {
   const params = useSearchParams();
@@ -17,6 +18,10 @@ function ExperimentView() {
     if (!experimentId) return <main><h1>Saved run results</h1><p role="alert">The experiment reference is missing. Open the result from its saved run.</p></main>;
     return <RunExperimentResults runId={runId} experimentId={experimentId} clientId={clientId} userId={user?.id ?? null} />;
   }
+  if (experimentId) return <SavedExperimentBoundary key={JSON.stringify([clientId, user?.id, experimentId])}
+    experimentId={experimentId} clientId={clientId} userId={user?.id ?? null} backHref="/">
+    {(experiment) => <ExperimentHistoryWorkspace linkedExperiment={experiment} />}
+  </SavedExperimentBoundary>;
   return <ExperimentHistoryWorkspace />;
 }
 
