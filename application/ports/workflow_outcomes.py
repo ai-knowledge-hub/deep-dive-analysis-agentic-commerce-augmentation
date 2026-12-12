@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, ContextManager, Protocol
 
 from domain.workflow.outcome_lifecycle import (
     CompletionProjectionFence,
@@ -19,6 +19,10 @@ from domain.workflow.outcomes import (
 
 
 class WorkflowOutcomeLedgerStore(Protocol):
+    def completed_run_reconciliation(
+        self, *, tenant_id: str, workflow_id: str
+    ) -> ContextManager[str | None]: ...
+
     def append_evidence(
         self,
         *,

@@ -20,6 +20,7 @@ from domain.workflow.outcomes import (
     CompletionStatus,
     CoverageStatus,
     EvidenceAvailability,
+    EvidenceFreshnessBasis,
     EvidenceRecord,
     EvidenceRequirement,
     OutcomeContractError,
@@ -416,7 +417,14 @@ def _evaluate_requirement(
             unavailable.add(requirement.requirement_id)
         elif item.provenance.source_type not in requirement.allowed_source_types:
             invalid.add(evidence_id)
-        elif _stale(requirement, item, evaluated_at):
+        elif _stale(
+            requirement,
+            item,
+            result.validated_at
+            if requirement.freshness_basis
+            is EvidenceFreshnessBasis.RESULT_VALIDATION_TIME
+            else evaluated_at,
+        ):
             stale.add(evidence_id)
         elif _invalid_receipt(requirement, item):
             unverified.add(evidence_id)

@@ -3,6 +3,16 @@
 Status: current
 Last updated: 2026-10-11
 
+Saved-run receipt closure is a trusted host operation scoped to an existing
+tenant/run, not a public or agent-callable approval path. It retains action,
+attempt, input/output, approval, effect, result and receipt identity checks at
+the final commit. Criteria schema 1.1 makes historical freshness explicit and
+hashed; old criteria remain unchanged. Renewal verification checks the exact
+two-approval command and rejects coherently substituted bindings. See ADR 0002,
+`tests/modules/test_saved_run_closure.py` and
+`tests/modules/test_approval_renewal_semantics.py`. No broader security control
+is promoted by this fix.
+
 The Phase 1 agent-workflow security baseline has three synchronized artifacts:
 
 - `agent-workflow-threat-model-v1.md` explains the boundary, assets,

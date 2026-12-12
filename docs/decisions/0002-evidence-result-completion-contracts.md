@@ -66,7 +66,9 @@ Schema v1 contract identifiers are:
 | Completion criteria | `workflow.completion-criteria` |
 | Completion decision | `workflow.completion-decision` |
 
-All use schema version `1.0`, reject omitted and unknown serialized fields,
+Evidence, results and decisions use schema version `1.0`. Criteria also support
+schema `1.1`, whose evidence requirements explicitly include `freshness_basis`.
+Both criteria versions reject omitted and unknown serialized fields,
 use canonical UTC timestamps and deterministic JSON, and hash complete payloads
 with SHA-256. Domain containers and leaf values are closed exact types; custom
 primitive subclasses and mutable timezone implementations cannot enter the
@@ -102,9 +104,13 @@ a completion requirement, or turn a projection into completion authority.
 - observation time, validity boundary, record time, or a normalized
   unavailability reason.
 
-Freshness is evaluated at the completion decision time. It is not frozen into
-a mutable `fresh` flag. Available evidence expires at `valid_until`; criteria
-may impose a shorter maximum age. Unavailable evidence carries no fabricated
+Schema 1.0 freshness is evaluated at the completion decision time. Schema 1.1
+criteria explicitly choose `evaluation_time` for claims about current facts or
+`result_validation_time` for historical proof of a validated task. Both apply
+the evidence validity and maximum-age rules at that selected time. The latter
+uses the immutable coordinator validation timestamp pinned by the host snapshot;
+a worker or model cannot supply a fresh clock or renew the evidence. Evidence
+already stale at validation still blocks completion. Unavailable evidence carries no fabricated
 content, observation time, validity period, or receipt.
 
 An evidence record deliberately does not contain a global completeness flag.
@@ -217,8 +223,8 @@ not infer completion from action, attempt, job, receipt, or run projections.
    coordinator under a future explicit policy.
 6. Only accepted successful results satisfy required tasks.
 7. The criteria snapshot, not submitted result claims, owns required coverage.
-8. Freshness is evaluated at decision time against source validity and criteria
-   maximum age.
+8. Freshness uses the independently versioned criterion's time basis against
+   source validity and maximum age. Schema 1.0 always uses decision time.
 9. Receipt-required evidence is incomplete until its receipt is verified.
 10. Multiple accepted results for one required task are ambiguous and fail
     closed until coordinator supersession resolves them.
@@ -317,6 +323,49 @@ event makes the projection current without changing the completion decision.
   capsules remain out of scope until the sequential compatibility spike.
 
 ## Slice 6b implementation record
+
+### Sequential receipt closure (2026-12-12)
+
+Sequential completion policy v2 publishes criteria schema 1.1 with
+`result_validation_time` only for `sequential_runtime` action-output proof. It
+proves the bounded actions were executed, not that historic stock, prices,
+merchant observations or product claims are current. Those remain separate
+evidence requirements and keep `evaluation_time` freshness by default.
+Old criteria, evidence, results and incomplete decisions are never rewritten;
+upgrading an active sequential contract appends a new policy/criteria snapshot
+with the same task membership and schemas. Every v2 successful sequential
+completion rechecks accepted inputs/outputs and required approvals/effect receipts
+under the final write lock. Low-risk compatibility actions retain the runtime
+rule that ordinary approval does not require an effect receipt. Valid renewal commands reconstruct their exact expired
+and requested approvals; same-action or same-command identity alone is insufficient.
+
+To inspect or close an already executed saved run using trusted local host access:
+
+```bash
+python -m scripts.ops.reconcile_run_completion --database PATH --tenant-id TENANT --run-id RUN
+python -m scripts.ops.reconcile_run_completion --database PATH --tenant-id TENANT --run-id RUN --apply
+```
+
+The apply operation owns one write transaction around receipt checks, policy
+upgrade, decision, audit and projection. It performs no capability/model calls
+and changes no action, result, approval, budget or paid-response records. It
+requires all bounded actions and accepted results, known sequential policy,
+verified current completion authority, settled effects and a running workflow.
+Paused/planned work requires its existing governed resume; failed/canceled
+work cannot be reopened. Active or unknown leases block closure. An expired
+lease is replaced only within the transaction after the action set proves
+quiescent; receipt validation failure rolls ownership back too. Exact completed
+replay revalidates receipts and appends nothing. Faults roll back the whole
+upgrade. This is a host operation, not a model tool or new public API.
+
+No SQL migration is required. Deploy schema-1.1 readers before enabling v2
+publication on all writers. Restart the single-process demo API before applying
+closure; mixed deployments must pause writers until every reader is updated.
+Schema-1.0-only readers reject the new criteria;
+rollback must retain the 1.1 reader and appended history. Tests are
+`tests/modules/test_completion_freshness_basis.py`,
+`tests/modules/test_saved_run_closure.py` and
+`tests/modules/test_approval_renewal_semantics.py`.
 
 As of 2026-09-12, SQLite migration
 `shared/db/migrations/050_workflow_outcome_ledger.sql` stores

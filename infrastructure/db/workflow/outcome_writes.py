@@ -37,6 +37,7 @@ from domain.workflow.outcomes import (
     CompletionCriteria,
     CompletionDecision,
     EvidenceRecord,
+    EvidenceFreshnessBasis,
     ResultValidationStatus,
     TaskResult,
     evidence_set_digest,
@@ -54,6 +55,9 @@ from infrastructure.db.workflow.outcome_lifecycle_commit import (
     commit_completion_lifecycle_locked,
 )
 from infrastructure.db.workflow.outcome_attempts import validate_attempt_result_locked
+from infrastructure.db.workflow.semantic_validation import (
+    validate_completed_action_receipts,
+)
 from infrastructure.db.workflow.outcome_rows import canonical_json
 
 
@@ -595,6 +599,24 @@ def commit_completion_decision(
             raise _WriteConflict(
                 "completion decision does not match deterministic evaluation"
             )
+        if (
+            completion_fence is not None
+            and decision.status.value == "complete"
+            and any(
+                req.freshness_basis is EvidenceFreshnessBasis.RESULT_VALIDATION_TIME
+                and "sequential_runtime" in req.allowed_source_types
+                for req in publication["criteria"].evidence_requirements
+            )
+        ):
+            try:
+                validate_completed_action_receipts(
+                    conn,
+                    tenant_id=decision.tenant_id,
+                    workflow_id=decision.workflow_id,
+                    results=results,
+                )
+            except ValueError as exc:
+                raise _WriteConflict(str(exc)) from exc
         conn.execute(
             """
             INSERT INTO workflow_completion_decisions (

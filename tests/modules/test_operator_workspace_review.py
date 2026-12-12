@@ -124,11 +124,22 @@ def test_creation_plan_can_continue_after_one_candidate_without_expanding_budget
     run_id = created["run_id"]
     actions = deps.agent_actions.list_agent_actions(agent_run_id=run_id)
     assert len(actions) == 9 and actions[4]["capability_name"] == "run_variant"
+    initial_outputs = {
+        "freeze_retrieval_protocol": {"snapshot_version": 1},
+        "run_control_baseline": {"metric_id": "control-metric", "variant_id": "control"},
+        "seed_hypotheses": {"hypothesis_ids": []},
+        "generate_variants": {"created_variants": []},
+        "run_variant": {"metric_id": "candidate-metric", "variant_id": "candidate"},
+    }
+    monkeypatch.setattr(
+        "application.services.agent_runtime.runtime.execute_capability",
+        lambda **kw: initial_outputs[kw["capability_name"]],
+    )
     for action in actions[:5]:
-        deps.agent_actions.update_agent_action_status(
-            action_id=action["id"], status="executed", outputs={"status": "success"}
-        )
-    run = default_runtime(deps).reconcile_run_status(run_id=run_id).run
+        _approve_action(client, created, action)
+        result = default_runtime(deps).step_once(run_id=run_id, user_id=USER)
+        assert result.action["status"] == "executed" and result.action["receipt_id"]
+    run = deps.agent_runs.get_agent_run(run_id=run_id)
     assert run["status"] in {"planned", "awaiting_approval", "running"}
     assert run["budgets"]["max_variant_runs"] == 1
     executed = deps.agent_actions.list_agent_actions(agent_run_id=run_id)

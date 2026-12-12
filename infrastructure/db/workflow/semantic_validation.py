@@ -14,6 +14,9 @@ from domain.workflow.approval_serialization import (
 from infrastructure.db.core.json import from_json
 import infrastructure.db.workflow.outcome_reads as outcome_reads
 from infrastructure.db.workflow.host_receipt_validation import validate_host_receipt
+from infrastructure.db.workflow.approval_renewal_validation import (
+    renewal_command_covers_expiry,
+)
 
 
 def validate_authoritative_semantic_bundles_locked(
@@ -21,9 +24,7 @@ def validate_authoritative_semantic_bundles_locked(
 ) -> None:
     """Fail closed unless every projected ledger reconstructs independently."""
 
-    validate_approval_bundles_locked(
-        conn, tenant_id=tenant_id, workflow_id=workflow_id
-    )
+    validate_approval_bundles_locked(conn, tenant_id=tenant_id, workflow_id=workflow_id)
     _validate_effect_bundles_locked(conn, tenant_id=tenant_id, workflow_id=workflow_id)
     lifecycle = conn.execute(
         """
@@ -193,7 +194,10 @@ def validate_approval_bundles_locked(
                 and event["command_tenant_id"] == tenant_id
                 and event["command_workflow_id"] == workflow_id
                 and event["command_action_id"] == event["action_id"]
-                and event["command_approval_id"] == event["approval_id"]
+                and (
+                    event["command_approval_id"] == event["approval_id"]
+                    or renewal_command_covers_expiry(conn, event)
+                )
                 and event["command_principal_type"] == event["principal_type"]
                 and event["command_principal_id"] == event["principal_id"]
                 and event["command_authority_source"] == event["authority_source"]
@@ -385,3 +389,40 @@ def _validate_effect_receipt_locked(
 
 
 __all__ = ["validate_authoritative_semantic_bundles_locked"]
+
+
+def validate_completed_action_receipts(conn, *, tenant_id, workflow_id, results):
+    """Recheck immutable acceptance against current actions and effect receipts."""
+    run = conn.execute(
+        "SELECT requires_approval,policy_profile_id FROM agent_runs WHERE id=? AND client_id=?",
+        (workflow_id, tenant_id),
+    ).fetchone()
+    if run is None:
+        raise ValueError("Completion workflow is unavailable")
+    if conn.execute(
+        "SELECT 1 FROM approval_effect_executions WHERE tenant_id=? AND workflow_id=? AND status!='succeeded'",
+        (tenant_id, workflow_id),
+    ).fetchone():
+        raise ValueError("Unresolved effects block completion closure")
+    validate_approval_bundles_locked(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    _validate_effect_bundles_locked(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    for record in results:
+        result = record["result"]
+        authority = outcome_reads.get_task_attempt_authority_locked(
+            conn, tenant_id=tenant_id, workflow_id=workflow_id, task_id=result.task_id
+        )
+        if authority is None:
+            raise ValueError("Completion requires the exact executed action attempt")
+        outcome_reads.validate_attempt_result_locked(conn, result=result, attempt_authority=authority)
+        action = conn.execute(
+            "SELECT approval_id,receipt_id,effect_class FROM agent_actions WHERE id=? AND agent_run_id=?",
+            (result.task_id, workflow_id),
+        ).fetchone()
+        exact_effect = (
+            run["policy_profile_id"] == "human_approval_required"
+            or action["effect_class"] in {"external_side_effect", "write_high_risk"}
+        )
+        if (run["requires_approval"] or exact_effect) and not action["approval_id"]:
+            raise ValueError("Governed completion requires action approval")
+        if exact_effect and not action["receipt_id"]:
+            raise ValueError("Governed completion requires an effect receipt")

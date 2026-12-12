@@ -34,7 +34,7 @@ from infrastructure.db.agent.external_agent_jobs import (
 from infrastructure.db.core.connection import get_connection
 from shared.config.env import get_settings
 from shared.db.connection import init_db, set_database_path
-from tests.support.governed_completion import complete_governed_run
+from tests.support.governed_completion import complete_governed_run, execution_experiment as execution_experiment
 
 CLIENT_ID = "client-a"
 
@@ -677,13 +677,13 @@ def test_external_agent_job_validates_requested_skill_tool_pair(client: TestClie
 
 
 def test_external_agent_job_receipt_is_signed_and_tracks_run_status(
-    client: TestClient,
+    client: TestClient, monkeypatch, execution_experiment,
 ):
     token = _token()
     created = client.post(
         "/external-agent/jobs",
         headers=_headers(token),
-        json={"idempotency_key": "job-receipt", "tool_id": "experiment.run_variant"},
+        json={"idempotency_key": "job-receipt", "tool_id": "experiment.run_variant", "experiment_id": execution_experiment},
     )
     assert created.status_code == 200
     payload = created.json()
@@ -721,7 +721,7 @@ def test_external_agent_job_receipt_is_signed_and_tracks_run_status(
     assert verification.json()["valid"] is True
     assert verification.json()["key_id"] == "agent-principal-signing-secret:v1"
 
-    complete_governed_run(run_id)
+    complete_governed_run(run_id, monkeypatch)
     completed_receipt_response = client.get(
         f"/external-agent/jobs/{job_id}/receipt", headers=_headers(token)
     )
@@ -780,12 +780,12 @@ def test_external_agent_job_receipt_is_signed_and_tracks_run_status(
     assert unscoped_operator.status_code == 403
 
 
-def test_external_agent_job_status_hides_stale_receipt_metadata(client: TestClient):
+def test_external_agent_job_status_hides_stale_receipt_metadata(client: TestClient, monkeypatch, execution_experiment):
     token = _token()
     created = client.post(
         "/external-agent/jobs",
         headers=_headers(token),
-        json={"idempotency_key": "job-stale-receipt", "tool_id": "experiment.run_variant"},
+        json={"idempotency_key": "job-stale-receipt", "tool_id": "experiment.run_variant", "experiment_id": execution_experiment},
     )
     assert created.status_code == 200
     payload = created.json()
@@ -800,7 +800,7 @@ def test_external_agent_job_status_hides_stale_receipt_metadata(client: TestClie
     assert receipt_response.status_code == 200
     assert receipt_response.json()["receipt"]["status"] == "accepted"
 
-    complete_governed_run(run_id)
+    complete_governed_run(run_id, monkeypatch)
 
     status = client.get(f"/external-agent/jobs/{job_id}", headers=_headers(token))
     assert status.status_code == 200

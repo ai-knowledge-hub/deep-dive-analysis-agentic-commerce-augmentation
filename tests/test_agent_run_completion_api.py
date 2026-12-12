@@ -177,6 +177,51 @@ def test_completion_api_exposes_current_authority_and_legacy_runs(completion_api
     assert payload["repair"]["eligible"] is False
 
 
+@pytest.mark.parametrize("delete_stale_binding", [False, True])
+def test_stale_evidence_remains_verifiable_without_repeating_work(
+    completion_api, delete_stale_binding
+):
+    client, deps = completion_api
+    workflow_id = create_workflow(deps)
+    outcome_service = _prepare_snapshot(deps, workflow_id)
+    outcome_service.evaluate_and_commit_lifecycle(
+        command=command(
+            workflow_id,
+            command_id="stale-decision",
+            issued_at=NOW + timedelta(hours=3),
+        ),
+        snapshot_id="snapshot-a",
+        decision_id="stale-decision",
+        evaluated_at=NOW + timedelta(hours=2),
+    )
+    conn = get_connection()
+    actions_before = conn.execute("SELECT * FROM agent_actions").fetchall()
+    if delete_stale_binding:
+        conn.execute("DROP TRIGGER workflow_completion_decision_evidence_no_delete")
+        conn.execute("DELETE FROM workflow_completion_decision_evidence")
+        conn.commit()
+
+    response = _read(client, workflow_id)
+
+    if delete_stale_binding:
+        assert response.status_code == 409
+        assert (
+            response.json()["detail"]["code"] == "completion_projection_integrity_error"
+        )
+    else:
+        assert response.status_code == 200
+        completion = response.json()["completion"]
+        decision = completion["authoritative_decision"]
+        assert decision["status"] == "incomplete"
+        assert decision["evidence_ids"] == []
+        assert decision["blockers"]["stale_evidence_ids"] == ["evidence-a"]
+        assert completion["projection"]["state"] == "current"
+        assert [item["evidence_id"] for item in completion["evidence"]] == [
+            "evidence-a"
+        ]
+    assert conn.execute("SELECT * FROM agent_actions").fetchall() == actions_before
+
+
 def test_missing_projection_repairs_idempotently_from_immutable_event(completion_api):
     client, deps = completion_api
     workflow_id, _ = _governed_incomplete(deps)

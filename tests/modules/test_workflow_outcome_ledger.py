@@ -29,9 +29,12 @@ from domain.workflow.outcomes import (
     ContractAuthority,
     CoverageClaim,
     CoverageStatus,
+    EvidenceAvailability,
     EvidenceProvenance,
     EvidenceRequirement,
     OutcomeContractError,
+    ReceiptStatus,
+    ResultOutcome,
     ResultValidationAuthority,
 )
 from infrastructure.db.core.connection import get_connection
@@ -665,10 +668,48 @@ def test_database_rejects_command_and_artifact_scope_substitution(outcome_deps):
     conn.rollback()
 
 
-def test_multi_task_decision_uses_canonical_durable_bindings(outcome_deps):
+@pytest.mark.parametrize(
+    ("evidence_state", "corruption"),
+    [
+        ("fresh", None),
+        ("stale", None),
+        ("unverified", None),
+        ("invalid_source", None),
+        ("unavailable", None),
+        ("contradictory", None),
+        ("uncited", None),
+        ("stale", "delete-unused"),
+        ("fresh", "extra-binding"),
+        ("fresh", "omit-used"),
+        ("stale", "omit-blocker"),
+    ],
+)
+def test_multi_task_decision_uses_canonical_durable_bindings(
+    outcome_deps, evidence_state, corruption
+):
     workflow_id = create_workflow(outcome_deps)
     outcome_service = service(outcome_deps)
     evidence_a = evidence(workflow_id)
+    if evidence_state == "stale":
+        evidence_a = replace(evidence_a, valid_until=NOW + timedelta(minutes=10))
+    elif evidence_state == "unverified":
+        evidence_a = replace(evidence_a, receipt_status=ReceiptStatus.PENDING)
+    elif evidence_state == "invalid_source":
+        evidence_a = replace(
+            evidence_a,
+            provenance=replace(evidence_a.provenance, source_type="merchant"),
+        )
+    elif evidence_state == "unavailable":
+        evidence_a = replace(
+            evidence_a,
+            availability=EvidenceAvailability.UNAVAILABLE,
+            content_hash=None,
+            observed_at=None,
+            valid_until=None,
+            receipt_status=ReceiptStatus.NOT_REQUIRED,
+            receipt_id=None,
+            failure_code="source_unavailable",
+        )
     evidence_b = evidence(
         workflow_id,
         evidence_id="evidence-b",
@@ -686,6 +727,24 @@ def test_multi_task_decision_uses_canonical_durable_bindings(outcome_deps):
         ),
     )
     result_a = result(workflow_id, (evidence_a,))
+    if evidence_state in {"contradictory", "uncited"}:
+        result_a = replace(
+            result_a,
+            outcome=ResultOutcome.PARTIAL,
+            coverage=(
+                CoverageClaim(
+                    requirement_id="requirement-a",
+                    status=(
+                        CoverageStatus.CONTRADICTORY
+                        if evidence_state == "contradictory"
+                        else CoverageStatus.MISSING
+                    ),
+                    evidence_ids=(
+                        ("evidence-a",) if evidence_state == "contradictory" else ()
+                    ),
+                ),
+            ),
+        )
     result_b = result(
         workflow_id,
         (evidence_b,),
@@ -746,7 +805,7 @@ def test_multi_task_decision_uses_canonical_durable_bindings(outcome_deps):
         criteria_id="criteria-a",
         criteria_hash=publication["artifact_digest"],
     )
-    outcome_service.evaluate_and_record(
+    write = outcome_service.evaluate_and_record(
         command=command(
             workflow_id,
             command_id="command-decision",
@@ -763,8 +822,105 @@ def test_multi_task_decision_uses_canonical_durable_bindings(outcome_deps):
         workflow_id=workflow_id,
         decision_id="decision-multi",
     )["decision"]
-    assert persisted.status is CompletionStatus.COMPLETE
+    expected_status = (
+        CompletionStatus.COMPLETE
+        if evidence_state == "fresh"
+        else CompletionStatus.INCOMPLETE
+    )
+    assert persisted.status is expected_status
     assert persisted.accepted_result_ids == ("result-a", "result-b")
+    assert persisted.evidence_ids == (
+        ("evidence-a", "evidence-b") if evidence_state == "fresh" else ("evidence-b",)
+    )
+    if corruption == "extra-binding":
+        extra = evidence(workflow_id, evidence_id="evidence-extra")
+        outcome_service.record_evidence(
+            command=evidence_command(workflow_id, "command-extra"), evidence=extra
+        )
+        conn = get_connection()
+        conn.execute(
+            "INSERT INTO workflow_completion_decision_evidence VALUES (?, ?, ?)",
+            (persisted.decision_id, extra.evidence_id, evidence_digest(extra)),
+        )
+        conn.commit()
+        with pytest.raises(
+            OutcomeLedgerDataError, match="exact result evidence bindings"
+        ):
+            outcome_deps.workflow_outcomes.load_evaluation_bundle(
+                tenant_id="tenant-a",
+                workflow_id=workflow_id,
+                decision_id="decision-multi",
+            )
+        return
+    if corruption == "delete-unused":
+        conn = get_connection()
+        conn.execute("DROP TRIGGER workflow_completion_decision_evidence_no_delete")
+        conn.execute(
+            "DELETE FROM workflow_completion_decision_evidence WHERE evidence_id='evidence-a'"
+        )
+        conn.commit()
+        with pytest.raises(
+            OutcomeLedgerDataError, match="exact result evidence bindings"
+        ):
+            outcome_service.reproduce_decision(
+                tenant_id="tenant-a",
+                workflow_id=workflow_id,
+                decision_id="decision-multi",
+            )
+        return
+    if corruption in {"omit-used", "omit-blocker"}:
+        # Coordinate the payload, digest and command receipt: hashes alone
+        # cannot prove the decision agrees with its independently bound inputs.
+        tampered = replace(
+            persisted,
+            **(
+                {"evidence_ids": ("evidence-b",)}
+                if corruption == "omit-used"
+                else {"stale_evidence_ids": (), "status": CompletionStatus.COMPLETE}
+            ),
+        )
+        digest = completion_decision_digest(tampered)
+        conn = get_connection()
+        conn.execute("DROP TRIGGER workflow_completion_decisions_no_update")
+        conn.execute("DROP TRIGGER workflow_outcome_commands_no_update")
+        row = conn.execute(
+            "SELECT snapshot_digest FROM workflow_completion_decisions WHERE decision_id=?",
+            (persisted.decision_id,),
+        ).fetchone()
+        conn.execute(
+            "UPDATE workflow_completion_decisions SET payload_json=?, decision_digest=?, status=? WHERE decision_id=?",
+            (
+                canonical_json(tampered.canonical_payload()),
+                digest,
+                tampered.status.value,
+                persisted.decision_id,
+            ),
+        )
+        request = {
+            "snapshot_id": "snapshot-multi",
+            "snapshot_digest": row[0],
+            "decision_digest": digest,
+            "projected_run_state": None,
+        }
+        conn.execute(
+            "UPDATE workflow_outcome_commands SET artifact_digest=?, request_hash=? WHERE command_id='command-decision'",
+            (digest, _request_hash("record_completion_decision", request)),
+        )
+        conn.commit()
+        with pytest.raises(OutcomeLedgerDataError, match="deterministic evaluation"):
+            outcome_deps.workflow_outcomes.load_evaluation_bundle(
+                tenant_id="tenant-a",
+                workflow_id=workflow_id,
+                decision_id="decision-multi",
+            )
+        return
+    reproduced = outcome_service.reproduce_decision(
+        tenant_id="tenant-a", workflow_id=workflow_id, decision_id="decision-multi"
+    )
+    assert reproduced == persisted
+    assert completion_decision_digest(reproduced) == write["artifact_digest"]
+    if evidence_state == "stale":
+        assert reproduced.stale_evidence_ids == ("evidence-a",)
 
 
 def test_reads_detect_denormalized_column_corruption(outcome_deps):
