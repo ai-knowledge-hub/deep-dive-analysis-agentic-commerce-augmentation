@@ -1,4 +1,5 @@
 import "./globals.css";
+import { WorkspaceDrafts } from "../components/workspace/WorkspaceDrafts";
 import type { ReactNode } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
 import { TenantProvider } from "../components/tenant/TenantProvider";
@@ -17,7 +18,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           />
         </head>
         <body>
-          <TenantProvider><AIProvidersProvider>{children}</AIProvidersProvider></TenantProvider>
+          <TenantProvider><AIProvidersProvider><WorkspaceDrafts>{children}</WorkspaceDrafts></AIProvidersProvider></TenantProvider>
         </body>
       </html>
     );
@@ -64,7 +65,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           />
         </head>
         <body>
-          <TenantProvider><AIProvidersProvider>{children}</AIProvidersProvider></TenantProvider>
+          <TenantProvider><AIProvidersProvider><WorkspaceDrafts>{children}</WorkspaceDrafts></AIProvidersProvider></TenantProvider>
         </body>
       </html>
     </ClerkProvider>

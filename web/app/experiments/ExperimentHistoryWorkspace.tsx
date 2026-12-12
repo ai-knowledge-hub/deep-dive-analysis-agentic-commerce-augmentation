@@ -63,11 +63,17 @@ import { useExperimentVariantActions } from "../../components/experiments/useExp
 import { useLatestExperimentAgentRun } from "../../components/experiments/useLatestExperimentAgentRun";
 import { useSimulationCopyRevisions } from "../../components/experiments/useSimulationCopyRevisions";
 import {
+  conversationReturn,
   buildExperimentHref,
   buildRunsHref,
   buildSimulationHref,
   buildValidationHref,
 } from "../../lib/routes";
+
+function backLabel(chatHref: string | null, runId: string) {
+  if (chatHref) return "Back to chat";
+  return runId ? "Back to selected run" : "Back to Lab";
+}
 
 type Props = { linkedExperiment?: Experiment };
 function experimentSubtitle(experiment: Experiment | undefined, productName: string | null) {
@@ -410,6 +416,7 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
     [variants],
   );
 
+  const chatHref = conversationReturn(searchParams);
   const experimentBackHref = useMemo(() => {
     if (!runIdParam) {
       return "/lab";
@@ -1541,7 +1548,8 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
             title="Experiments"
             subtitle={experimentSubtitle(linkedExperiment, productName)}
             onMenu={() => setSidebarOpen(true)}
-            onBack={() => router.push(experimentBackHref)}
+            backLabel={backLabel(chatHref, runIdParam)}
+            onBack={() => router.push(chatHref ?? experimentBackHref)}
             actions={
               <div className="summary-card__toggle">
                 <button

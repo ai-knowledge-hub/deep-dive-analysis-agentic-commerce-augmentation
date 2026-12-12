@@ -77,6 +77,22 @@ for (const width of [1280, 390]) for (const found of [true, false]) {
     await recentResponse;
     await landed();
     expect(diagnosticReads.every((id) => id === "target")).toBe(true);
+
+    // Exercise the actual app router. A document reload would lose the draft.
+    const returnToOutcome = async () => {
+      await page.getByRole("button", { name: "Back to chat", exact: true }).click();
+      await expect(page).toHaveURL(/\/\?conversation=saved#workspace-outcome$/);
+      await expect(page.getByRole("region", { name: "Run outcome" })).toBeFocused();
+    };
+    await returnToOutcome();
+    const question = page.getByLabel("Ask about the selected run");
+    await question.fill("Which comparison was saved?");
+    await page.getByRole("link", { name: "Review buyer scenarios and diagnostic report", exact: true }).click();
+    await landed();
+    await returnToOutcome();
+    await expect(question).toHaveValue("Which comparison was saved?");
+    await page.getByRole("link", { name: "Review buyer scenarios and diagnostic report", exact: true }).click();
+    await landed();
     await page.reload();
     await landed();
     expect(unexpectedWrites).toEqual([]);

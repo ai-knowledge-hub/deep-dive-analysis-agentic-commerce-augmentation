@@ -18,6 +18,15 @@ export function WorkspaceShell({ conversations, activeId, title, subtitle, onNew
   const [inspector, setInspector] = useState(false);
   const [assistant, setAssistant] = useState(false);
   const [dark, setDark] = useState(false);
+  useEffect(() => {
+    try { setDark(localStorage.getItem("workspace-appearance") === "dark"); }
+    catch { /* Storage may be unavailable in private browsing. */ }
+  }, []);
+  function toggleTheme() {
+    setDark(!dark);
+    try { localStorage.setItem("workspace-appearance", dark ? "light" : "dark"); }
+    catch { /* Keep the in-memory preference. */ }
+  }
   const [evidenceTarget, setEvidenceTarget] = useState<HTMLDivElement | null>(null);
   const closeNavigation = useCallback(() => setNavigation(false), []);
   const closeInspector = useCallback(() => setInspector(false), []);
@@ -37,12 +46,12 @@ export function WorkspaceShell({ conversations, activeId, title, subtitle, onNew
       role={navigation ? "dialog" : undefined} aria-modal={navigation ? true : undefined} tabIndex={-1}
       {...((mobile && !navigation) || (mobile && inspector) ? { inert: "" } : {})}>
       <WorkspaceNavigation conversations={conversations} activeId={activeId} onNew={() => { closeNavigation(); closeInspector(); onNew(); }} onSelect={select} onClose={closeNavigation}
-        onAssistant={() => { closeNavigation(); setAssistant(true); setInspector(true); }} dark={dark} onTheme={() => setDark((value) => !value)} />
+        onAssistant={() => { closeNavigation(); setAssistant(true); setInspector(true); }} dark={dark} onTheme={toggleTheme} />
     </aside>
     <main className="workspace-dialogue" aria-label="Conversation workspace" {...(navigation || (mobile && inspector) ? { inert: "" } : {})}>
       <header className="workspace-topbar"><button data-workspace-menu className="workspace-menu workspace-icon-button" aria-label="Open navigation" onClick={() => setNavigation(true)}><WorkspaceIcon name="menu" /></button>
         <div><strong>{title}</strong><span>{subtitle}</span></div>
-        <button className="workspace-icon-button" aria-label="Open work details" aria-expanded={inspector} onClick={() => { setAssistant(false); setInspector((value) => !value); }}><WorkspaceIcon name="panel" /></button>
+        <button className="workspace-details-toggle" aria-label="Open work details" aria-expanded={inspector} onClick={() => { setAssistant(false); setInspector((value) => !value); }}><WorkspaceIcon name="panel" />{mobile ? "Details" : "Plan & evidence"}</button>
       </header>
       {children(evidenceTarget)}
     </main>

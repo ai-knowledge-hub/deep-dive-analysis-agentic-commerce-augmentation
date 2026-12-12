@@ -98,7 +98,7 @@ import {
   type TimelineWindowFilter,
   resolveSinceForWindow,
 } from "../../components/agent-runs/timelineFilters";
-import { buildExperimentHref, buildValidationHref } from "../../lib/routes";
+import { conversationReturn, buildExperimentHref, buildValidationHref } from "../../lib/routes";
 
 const RUNS_ROUTE = "/runs";
 
@@ -148,6 +148,7 @@ function matchesSelection(
 function AgentRunsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const chatHref = conversationReturn(searchParams);
   const { user } = useAppUser();
   const userId = user?.id ?? null;
 
@@ -1365,7 +1366,8 @@ function AgentRunsPageContent() {
             title="Runs"
             subtitle={selectedSummary || "Governed execution workspace"}
             onMenu={() => setSidebarOpen(true)}
-            onBack={() => router.push("/experiments")}
+            backLabel={chatHref ? "Back to chat" : "Open experiments"}
+            onBack={() => router.push(chatHref ?? "/experiments")}
             actions={
               <button
                 type="button"

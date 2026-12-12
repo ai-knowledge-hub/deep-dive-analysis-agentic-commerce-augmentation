@@ -38,6 +38,55 @@ beforeEach(() => {
   commands.mockResolvedValue({ run_id: "run", records: [], page: { has_more: false, next_cursor: null }, total_count: 0 } as never);
 });
 describe("live workspace combined behavior", () => {
+  it("shows pending feedback only until the first text and never treats stream completion as run completion", async () => {
+    const user = userEvent.setup();
+    let finish!: (result: OperatorConversationResponse) => void;
+    send.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<Journey />);
+    const input = await screen.findByLabelText("Ask about the selected run");
+    await user.type(input, "What changed?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByText("Preparing a reply…")).toHaveAttribute("role", "status");
+    expect(input).toBeDisabled();
+    const stream = send.mock.calls[0][3];
+    act(() => stream.onStatus?.("building_verified_snapshot"));
+    expect(screen.getByText("Checking saved evidence…")).toBeVisible();
+    act(() => stream.onDelta?.("Partial reply"));
+    expect(screen.getByText("Partial reply")).toBeVisible();
+    expect(screen.queryByText("Checking saved evidence…")).toBeNull();
+    act(() => stream.onStatus?.("complete"));
+    expect(screen.queryByText("Run completed")).toBeNull();
+    await act(async () => finish({ ...answer, answer: "Full reply" }));
+    expect(input).toBeEnabled();
+    expect(screen.getByText("Full reply")).toBeVisible();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each(["failure", "navigation"])("clears Scout feedback on %s", async (end) => {
+    const user = userEvent.setup();
+    let fail!: (reason: Error) => void;
+    send.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    render(<Journey />);
+    await user.click(await screen.findByRole("button", { name: /Review action 1/ }));
+    expect(screen.getByText("Preparing a reply…")).toBeVisible();
+    if (end === "navigation") {
+      await user.click(screen.getByRole("button", { name: /Second objective/ }));
+      await screen.findByLabelText("Your objective");
+    }
+    await act(async () => fail(new Error("No answer available")));
+    expect(screen.queryByText("Preparing a reply…")).toBeNull();
+    expect(Boolean(screen.queryByText("No answer available"))).toBe(end === "failure");
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([true, undefined, false])("only counts steps for an explicitly complete action page (%s)", async (more) => {
+    request.mockImplementation(async (_, body) => body.operation === "list"
+      ? { conversations: [], has_more: false } : { ...latest, actions_has_more: more });
+    render(<Journey />);
+    await screen.findByText("Run status: planned");
+    if (more) expect(within(screen.getByRole("main")).getByText(/action list is partial/)).toBeVisible();
+    expect(Boolean(screen.queryByText(/0 of 1 step executed/))).toBe(more === false);
+  });
   it("places the saved outcome after the dialogue, restores it on refresh and removes stale charges", async () => {
     const user = userEvent.setup();
     const outcome = { contract: "workspace-outcome.v1", scope: { tenant_id: "tenant", workflow_id: "run" }, state: "current",
