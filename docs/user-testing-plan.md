@@ -1,20 +1,21 @@
 # User Testing Plan
 
 Status: current
-Last updated: 2026-10-11
+Last updated: 2026-12-12
 
-This plan validates whether the current agentic commerce control plane is ready
-for broader product development after the first usability simplification pass.
+This plan validates the chat-first operator journey before broader platform
+development. The saved-outcome tasks below are the current primary study;
+control-plane tasks remain useful comparison and drilldown exercises.
 
 ## Goal
 
-Validate whether a new operator can understand and use the primary control-plane
+Validate whether a new operator can understand and use the primary conversation
 loop without needing to understand internal runtime mechanics.
 
 The loop under test is:
 
 ```text
-Control Plane -> Inbox -> Runs -> Interventions -> Insights -> Lab only when needed
+Conversation -> Review plan -> Approve a step -> Return to saved work -> Review outcome
 ```
 
 ## What We Need To Learn
@@ -168,8 +169,9 @@ Before the next major platform slice:
 - Batch `P2` findings into a focused UX cleanup PR.
 - Keep `P3` findings for polish unless they repeat across users.
 
-The next platform slice is safe to start only when users can complete Tasks 1-5
-without moderator explanation of internal runtime concepts.
+The next platform slice is safe to start only when users can complete the current
+saved-outcome tasks and objective-to-supervision journey without moderator
+explanation of internal runtime concepts.
 
 ## Phase 2.6 objective-to-supervision journey
 
@@ -183,3 +185,28 @@ Challenge an expired proposal, missing query setup and a read-only participant.
 Measure time to the next action and mistakes in scope/approval interpretation.
 Automated browser acceptance is not participant evidence: retain the 5–7-session
 usability gate and collect an approved end-to-end objective before Phase 3.
+
+## Current saved-outcome tasks
+
+Use a labelled demonstration with one completed run, one incomplete or
+unavailable outcome, and partial accounting evidence. No participant needs to
+make a paid call to test result comprehension. Explain which screens use
+fixtures; keep any live-provider acceptance and participant evidence separate.
+
+1. Open the saved conversation and find its outcome without visiting Lab.
+2. Explain what finished, which control/candidate measurements belong to this
+   run, and whether the findings establish actual buyer or merchant behaviour.
+3. Explain the recorded charge and what a pending or missing charge means.
+4. Find the uncertainty and choose a next decision. Ask whether that choice
+   starts work or requires another reviewed plan.
+5. Open the buyer diagnostic, distinguish its evidence from this run, and find
+   its export. Explain what private prompts/responses an export may include.
+6. Leave and return to the same conversation. Refresh progress and check that
+   completed work, evidence and charges remain available without reconnection.
+
+Record time to find the outcome, unaided explanation of scope/uncertainty/cost,
+mistaken completion or lift claims, moderator interventions and the next step
+chosen. A stale/unavailable summary must lead to refresh or investigation,
+not repetition of paid work. Passing requires an unaided explanation of the
+result, its limitations, recorded cost and next step. Automated tests or an
+agent walkthrough do not count toward the 5–7 human sessions.

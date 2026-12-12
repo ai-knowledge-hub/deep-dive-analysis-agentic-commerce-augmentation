@@ -6,6 +6,7 @@ import { diagnosticRequest, type DiagnosticDefinition, type DiagnosticObservatio
 import { DiagnosticObservationForm } from "./DiagnosticObservationForm";
 import { DiagnosticProtocolForm } from "./DiagnosticProtocolForm";
 import { DiagnosticReportView } from "./DiagnosticReportView";
+import { useDiagnosticFragment } from "./useDiagnosticFragment";
 
 type Props = { clientId: string; experimentId: string };
 
@@ -19,6 +20,7 @@ function ScopedDiagnosticPanel({ clientId, experimentId }: Props) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const mounted = useRef(true);
   const requestSerial = useRef(0);
   useEffect(() => {
@@ -31,6 +33,7 @@ function ScopedDiagnosticPanel({ clientId, experimentId }: Props) {
     return () => { mounted.current = false; controller.abort(); };
   }, [clientId, experimentId]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  useDiagnosticFragment(panelRef, experimentId, Boolean(state) || Boolean(error));
   async function save(payload: Record<string, unknown>, message: string) {
     const ticket = ++requestSerial.current;
     setBusy(true); setError(""); setNotice("");
@@ -58,7 +61,7 @@ function ScopedDiagnosticPanel({ clientId, experimentId }: Props) {
     const link = document.createElement("a"); link.href = href; link.download = "product-diagnostic.txt"; link.click();
     setTimeout(() => URL.revokeObjectURL(href), 0);
   }
-  return <section id="product-diagnostic" className="panel__card diagnostic-panel" aria-label="Buyer scenario diagnostic">
+  return <section ref={panelRef} tabIndex={-1} id="product-diagnostic" className="panel__card diagnostic-panel" aria-label="Buyer scenario diagnostic">
     <div className="panel__header"><h2>Buyer scenario diagnostic</h2><button type="button" disabled={busy} onClick={() => void refresh()}>Refresh diagnostic</button></div>
     <p>Compare what a buyer can verify and do, using source-linked scenario assessments. Capture records are separate from workflow completion and automatic learning.</p>
     {error && <p ref={errorRef} tabIndex={-1} role="alert">{error}</p>}

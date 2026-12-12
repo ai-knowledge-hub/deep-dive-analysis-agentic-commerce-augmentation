@@ -1,5 +1,13 @@
 # Security Analysis
 
+Saved outcome reads reuse the private workspace's current human/tenant access
+checks and the scoped operator snapshot. The response whitelists measurement
+and accounting fields, exposes no provider credential or generated recommendation
+as authority, and suppresses cross-scope or concurrently changed summaries.
+`tests/modules/test_workspace_outcome.py` covers these boundaries. No new public
+endpoint, signing audience or execution permission is added; existing control
+statuses remain unchanged.
+
 Status: current
 Last updated: 2026-10-11
 

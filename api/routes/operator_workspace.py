@@ -25,6 +25,7 @@ from application.services.conversation.operator_workspace import (
 )
 from api.utils.provider_session_auth import provider_owner
 from application.services.provider_connections import ensure_provider_enrolled
+from application.services.conversation.workspace_outcome import read_workspace_outcome
 import json
 from shared.config.env import get_settings
 
@@ -205,6 +206,7 @@ def history(
     client_id: str | None = None,
     before_turn_id: int | None = Query(default=None, gt=0, le=9007199254740991),
     deps: AppDeps = Depends(_deps),
+    coordinator=Depends(_completion_coordinator),
 ):
     principal = context(
         request, client_id=client_id, session_id=session_id, operation="read"
@@ -266,6 +268,10 @@ def history(
             "actions_has_more": len(actions) > 500,
             "events": events[:200],
             "events_has_more": len(events) > 200,
+            "outcome": read_workspace_outcome(
+                deps=deps, completion_reader=coordinator.get_completion_read_model,
+                tenant_id=principal.client_id, principal_id=principal.principal_id, run=run,
+            ) if run else None,
             "turns": chronological_turns,
             "turns_has_more": len(turns) > 500,
             "turns_before_id": chronological_turns[0]["id"]

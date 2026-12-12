@@ -37,6 +37,7 @@ type Props = {
     hint: string;
   };
   executionControls?: React.ReactNode;
+  outcomeContent?: React.ReactNode;
   presentation?: "workspace";
   detailsTarget?: HTMLElement | null;
   draftValue?: string;
@@ -64,7 +65,7 @@ export function OperatorConsoleChat({
   userId,
   selectedAction,
   nextRecommendedAction,
-  presentation, detailsTarget, draftValue, onDraftChange, executionControls,
+  presentation, detailsTarget, draftValue, onDraftChange, executionControls, outcomeContent,
   showCreationDecision = true,
   initialSessionId,
   initialMessages,
@@ -349,8 +350,9 @@ export function OperatorConsoleChat({
         selectedAction={selectedAction}
       />}
       <OperatorChatThread messages={messages} workspace={Boolean(presentation)} />
+      {presentation && outcomeContent}
       {presentation && run?.error && <p role="alert">{run.error}</p>}
-      {presentation && <section className="workspace-next-step" aria-label="Next step">
+      {presentation && (pendingProposal || !["completed", "canceled", "cancelled"].includes(run?.status ?? "")) && <section className="workspace-next-step" aria-label="Next step">
         <h2>{pendingProposal ? "Your approval is needed" : "Next step"}</h2>
         {pendingProposal ? <OperatorCommandDecision proposal={pendingProposal} receipt={null} runId={run?.id ?? ""}
           confirming={Boolean(confirmingProposalId) || Boolean(status)} onConfirm={(proposal) => void confirmCommand(proposal)} onRefresh={refreshActionReview}

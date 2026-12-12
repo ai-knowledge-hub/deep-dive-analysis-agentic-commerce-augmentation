@@ -9,6 +9,7 @@ import { SavedRunAccess, type RenewalState } from "./SavedRunResume";
 import { ApprovalRenewalControls } from "./ApprovalRenewalControls";
 
 export function SessionRunControls({ run, actions, onRefresh }: { run: AgentRun; actions: AgentAction[]; onRefresh: () => Promise<void> }) {
+  if (["completed", "canceled", "cancelled"].includes(run.status ?? "")) return null;
   if (!run.objective?.provider_connection) return null;
   return <SessionRunWithRenewal run={run} actions={actions} onRefresh={onRefresh} />;
 }

@@ -173,3 +173,31 @@ plans plus latest-answer evidence are available in the optional inspector.
 records the authority map, failure-space tests, isolated browser evidence and
 frontend rollback. The provider objective and human usability study remain
 pending; this integration does not complete Issue 170 or Phase 2 acceptance.
+
+## Saved outcome handoff, 12 December 2026
+
+The private workspace history now includes a read-only result summary from the
+existing operator snapshot, receipt-linked measurements and provider charge
+observations. A second authority-fence read detects changes during collection.
+The conversation shows verified completion only from a current canonical
+decision for the selected run and tenant. Unavailable, changed or legacy
+evidence cannot become a successful outcome; unknown charges never become zero.
+
+The outcome follows the recorded dialogue and precedes the composer. A progress
+link jumps to it in long conversations. It distinguishes internal screening
+from assistant observations and merchant outcomes, retains uncertainty, and
+offers a review-only link to the existing buyer diagnostic and its export.
+The destination reads the exact tenant-scoped experiment independently of the
+recent list and current product filter. Missing or unreadable targets block the
+workspace explicitly. The diagnostic fragment is focused and scrolled after its
+initial read settles, without moving focus again during later report edits.
+Further work keeps separate plan/approval requirements. Completed/canceled
+runs no longer request provider reconnection; valid terminal effect-reconciliation
+proposals remain confirmable. No model call, new execution path or migration
+is introduced. Deploy the API before the web app; an older API shows an
+unavailable summary rather than inferring completion from status.
+
+Verification is in `tests/modules/test_workspace_outcome.py`,
+`web/components/workspace/WorkspaceOutcome.test.tsx` and the existing workspace
+journey and terminal-reconciliation portfolios. Fixtures, saved-run observations
+and human usability evidence remain distinct; the 5–7-person study is pending.
