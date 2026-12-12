@@ -10,6 +10,9 @@ import infrastructure.db.workflow.outcome_reads as outcome_reads
 import infrastructure.db.workflow.outcome_writes as outcome_writes
 import infrastructure.db.workflow.outcome_attempts as outcome_attempts
 import infrastructure.db.workflow.outcome_projection_ops as outcome_projection_ops
+from infrastructure.db.workflow.completion_reconciliation import (
+    completed_run_reconciliation,
+)
 
 
 class SQLiteWorkflowOutcomeLedger:
@@ -24,6 +27,9 @@ class SQLiteWorkflowOutcomeLedger:
         return outcome_writes.append_evidence(
             get_connection(), host_authority=self._host_authority, **kwargs
         )
+
+    def completed_run_reconciliation(self, **kwargs: Any):
+        return completed_run_reconciliation(get_connection(), **kwargs)
 
     def append_task_result(self, **kwargs: Any) -> dict[str, Any]:
         return outcome_writes.append_task_result(

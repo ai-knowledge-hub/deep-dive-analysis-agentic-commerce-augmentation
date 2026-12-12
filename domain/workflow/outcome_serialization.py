@@ -10,6 +10,7 @@ from typing import Any, TypeVar, cast
 
 from domain.workflow.outcomes import (
     COMPLETION_CRITERIA_CONTRACT,
+    COMPLETION_CRITERIA_SCHEMA_VERSION,
     COMPLETION_DECISION_CONTRACT,
     EVIDENCE_CONTRACT,
     OUTCOME_SCHEMA_VERSION,
@@ -21,6 +22,7 @@ from domain.workflow.outcomes import (
     CoverageClaim,
     CoverageStatus,
     EvidenceAvailability,
+    EvidenceFreshnessBasis,
     EvidenceProvenance,
     EvidenceRecord,
     EvidenceRequirement,
@@ -136,7 +138,11 @@ def completion_criteria_from_payload(value: dict[str, Any]) -> CompletionCriteri
             "created_at",
         },
     )
-    _contract(top, COMPLETION_CRITERIA_CONTRACT)
+    _contract(
+        top,
+        COMPLETION_CRITERIA_CONTRACT,
+        supported=(OUTCOME_SCHEMA_VERSION, COMPLETION_CRITERIA_SCHEMA_VERSION),
+    )
     scope = _mapping("scope", top["scope"])
     _keys(
         "scope", scope, {"tenant_id", "workflow_id", "graph_revision", "objective_id"}
@@ -151,6 +157,8 @@ def completion_criteria_from_payload(value: dict[str, Any]) -> CompletionCriteri
         "require_verified_receipt",
         "allowed_source_types",
     }
+    if top["schema_version"] == COMPLETION_CRITERIA_SCHEMA_VERSION:
+        expected_requirement_keys.add("freshness_basis")
     for raw in requirements:
         item = _mapping("evidence requirement", raw)
         _keys("evidence requirement", item, expected_requirement_keys)
@@ -164,6 +172,9 @@ def completion_criteria_from_payload(value: dict[str, Any]) -> CompletionCriteri
                 allowed_source_types=_string_tuple(
                     "allowed_source_types", item["allowed_source_types"]
                 ),
+                freshness_basis=_enum(EvidenceFreshnessBasis, item["freshness_basis"])
+                if top["schema_version"] == COMPLETION_CRITERIA_SCHEMA_VERSION
+                else EvidenceFreshnessBasis.EVALUATION_TIME,
             )
         )
     return CompletionCriteria(
@@ -517,12 +528,14 @@ def _keys(field_name: str, value: dict[str, Any], expected: set[str]) -> None:
         )
 
 
-def _contract(value: dict[str, Any], expected: str) -> None:
+def _contract(
+    value: dict[str, Any], expected: str, *, supported=(OUTCOME_SCHEMA_VERSION,)
+) -> None:
     if type(value["contract"]) is not str or value["contract"] != expected:
         raise OutcomeContractError(f"unsupported contract; expected {expected}")
     if (
         type(value["schema_version"]) is not str
-        or value["schema_version"] != OUTCOME_SCHEMA_VERSION
+        or value["schema_version"] not in supported
     ):
         raise OutcomeContractError("unsupported outcome schema_version")
 

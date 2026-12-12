@@ -1,5 +1,15 @@
 # Safety Analysis
 
+Sequential completion policy v2 distinguishes historical action proof from
+current external facts through versioned criteria freshness (ADR 0002).
+Receipt-only saved-run closure verifies the full completed set under one write
+lock, appends completion authority, and cannot execute work or refresh product
+facts. Stopped work, active/unknown ownership and incomplete receipts fail
+closed; faults roll back policy and lifecycle writes together. See
+`tests/modules/test_saved_run_closure.py` and
+`tests/modules/test_completion_freshness_basis.py`. Existing broader control
+statuses and beta exclusions are unchanged.
+
 The supplementary [OpenRouter session connection review](../debug/2026-12-01-session-provider-verification.md)
 records ephemeral credential lifetime, immutable reviewed model/budget binding,
 exact-action execution and disconnect races. Connection grants no action

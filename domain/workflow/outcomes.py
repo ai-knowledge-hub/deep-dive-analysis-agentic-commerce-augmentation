@@ -16,6 +16,7 @@ RESULT_CONTRACT: Final = "workflow.task-result"
 COMPLETION_CRITERIA_CONTRACT: Final = "workflow.completion-criteria"
 COMPLETION_DECISION_CONTRACT: Final = "workflow.completion-decision"
 OUTCOME_SCHEMA_VERSION: Final = "1.0"
+COMPLETION_CRITERIA_SCHEMA_VERSION: Final = "1.1"
 
 _DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
 
@@ -27,6 +28,11 @@ class OutcomeContractError(ValueError):
 class EvidenceAvailability(str, Enum):
     AVAILABLE = "available"
     UNAVAILABLE = "unavailable"
+
+
+class EvidenceFreshnessBasis(str, Enum):
+    EVALUATION_TIME = "evaluation_time"
+    RESULT_VALIDATION_TIME = "result_validation_time"
 
 
 class ReceiptStatus(str, Enum):
@@ -248,6 +254,7 @@ class EvidenceRequirement:
     max_age_seconds: int
     require_verified_receipt: bool
     allowed_source_types: tuple[str, ...]
+    freshness_basis: EvidenceFreshnessBasis = EvidenceFreshnessBasis.EVALUATION_TIME
 
     def __post_init__(self) -> None:
         self.validate()
@@ -257,6 +264,7 @@ class EvidenceRequirement:
         _require_identifier("task_id", self.task_id)
         _require_positive_int("min_items", self.min_items)
         _require_positive_int("max_age_seconds", self.max_age_seconds)
+        _require_enum("freshness_basis", self.freshness_basis, EvidenceFreshnessBasis)
         if type(self.require_verified_receipt) is not bool:
             raise OutcomeContractError("require_verified_receipt must be exact bool")
         _require_identifier_tuple(
@@ -285,7 +293,10 @@ class CompletionCriteria:
         self.validate()
 
     def validate(self) -> None:
-        _require_schema(self.schema_version)
+        _require_schema(
+            self.schema_version,
+            supported=(OUTCOME_SCHEMA_VERSION, COMPLETION_CRITERIA_SCHEMA_VERSION),
+        )
         for field_name in (
             "criteria_id",
             "tenant_id",
@@ -311,6 +322,14 @@ class CompletionCriteria:
                     "evidence_requirements must contain EvidenceRequirement values"
                 )
             requirement.validate()
+            if (
+                self.schema_version == OUTCOME_SCHEMA_VERSION
+                and requirement.freshness_basis
+                is not EvidenceFreshnessBasis.EVALUATION_TIME
+            ):
+                raise OutcomeContractError(
+                    "historical freshness requires criteria schema 1.1"
+                )
             if requirement.task_id not in self.required_task_ids:
                 raise OutcomeContractError(
                     "evidence requirement task must be independently required"
@@ -326,7 +345,7 @@ class CompletionCriteria:
         )
 
     def canonical_payload(self) -> dict[str, object]:
-        """Return the unique schema-v1 representation used for its authority hash."""
+        """Return the versioned representation used for its authority hash."""
 
         self.validate()
         return {
@@ -353,6 +372,11 @@ class CompletionCriteria:
                     "max_age_seconds": item.max_age_seconds,
                     "require_verified_receipt": item.require_verified_receipt,
                     "allowed_source_types": list(item.allowed_source_types),
+                    **(
+                        {"freshness_basis": item.freshness_basis.value}
+                        if self.schema_version == COMPLETION_CRITERIA_SCHEMA_VERSION
+                        else {}
+                    ),
                 }
                 for item in self.evidence_requirements
             ],
@@ -808,9 +832,11 @@ def _require_same_scope(
         )
 
 
-def _require_schema(value: object) -> None:
-    if type(value) is not str or value != OUTCOME_SCHEMA_VERSION:
-        raise OutcomeContractError("schema_version must match outcome schema 1.0")
+def _require_schema(value: object, *, supported=(OUTCOME_SCHEMA_VERSION,)) -> None:
+    if type(value) is not str or value not in supported:
+        raise OutcomeContractError(
+            f"schema_version must match supported outcome schema {supported}"
+        )
 
 
 def _require_identifier(field_name: str, value: object) -> None:
@@ -951,6 +977,7 @@ __all__ = [
     "COMPLETION_DECISION_CONTRACT",
     "EVIDENCE_CONTRACT",
     "OUTCOME_SCHEMA_VERSION",
+    "COMPLETION_CRITERIA_SCHEMA_VERSION",
     "RESULT_CONTRACT",
     "CompletionCriteria",
     "CompletionAuthoritySnapshot",
@@ -961,6 +988,7 @@ __all__ = [
     "CoverageClaim",
     "CoverageStatus",
     "EvidenceAvailability",
+    "EvidenceFreshnessBasis",
     "EvidenceProvenance",
     "EvidenceRecord",
     "EvidenceRequirement",

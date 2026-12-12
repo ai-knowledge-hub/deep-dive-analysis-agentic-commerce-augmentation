@@ -8,57 +8,8 @@ import hashlib
 import json
 import sqlite3
 
-from domain.workflow.outcome_lifecycle import TaskAttemptAuthority
-from domain.workflow.outcomes import TaskResult
-from infrastructure.db.workflow.outcome_reads import get_task_attempt_authority_locked
+from infrastructure.db.workflow.outcome_reads import validate_attempt_result_locked
 from infrastructure.db.workflow.outcome_rows import canonical_json
-
-
-def validate_attempt_result_locked(
-    conn: sqlite3.Connection,
-    *,
-    result: TaskResult,
-    attempt_authority: TaskAttemptAuthority,
-) -> None:
-    current = get_task_attempt_authority_locked(
-        conn,
-        tenant_id=result.tenant_id,
-        workflow_id=result.workflow_id,
-        task_id=result.task_id,
-    )
-    identity = (
-        result.graph_revision,
-        result.task_id,
-        result.attempt_id,
-        result.assignment_id,
-        result.producer_principal_id,
-    )
-    expected = (
-        attempt_authority.graph_revision,
-        attempt_authority.task_id,
-        attempt_authority.attempt_id,
-        attempt_authority.assignment_id,
-        attempt_authority.producer_principal_id,
-    )
-    if current != attempt_authority or identity != expected:
-        raise ValueError("task result does not match current durable attempt authority")
-    row = conn.execute(
-        """
-        SELECT inputs_json, outputs_json FROM agent_actions
-        WHERE id = ? AND agent_run_id = ? AND status = 'executed'
-        """,
-        (attempt_authority.action_id, result.workflow_id),
-    ).fetchone()
-    if row is None:
-        raise ValueError("durable attempt action is no longer executed")
-    payload_hashes = tuple(
-        hashlib.sha256(
-            canonical_json(json.loads(row[column])).encode("utf-8")
-        ).hexdigest()
-        for column in ("inputs_json", "outputs_json")
-    )
-    if (result.task_input_hash, result.payload_hash) != payload_hashes:
-        raise ValueError("task result does not match durable action input and output")
 
 
 def register_sequential_attempt_authority(

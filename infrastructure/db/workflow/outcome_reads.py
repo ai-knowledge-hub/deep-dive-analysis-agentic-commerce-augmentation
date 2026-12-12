@@ -7,12 +7,15 @@ import json
 import sqlite3
 from typing import Any
 
+from domain.workflow.outcome_evaluation import evaluate_completion
+from domain.workflow.outcome_serialization import completion_decision_digest
 from domain.workflow.outcome_lifecycle import (
     CompletionProjectionFence,
     TaskAttemptAuthority,
 )
-from domain.workflow.outcomes import ResultValidationStatus, evidence_set_digest
+from domain.workflow.outcomes import ResultValidationStatus, TaskResult, evidence_set_digest
 from infrastructure.db.workflow.outcome_rows import (
+    canonical_json,
     OutcomeLedgerDataError,
     authority_snapshot_record,
     criteria_record,
@@ -587,7 +590,11 @@ def load_evaluation_bundle_locked(
         raise OutcomeLedgerDataError(
             "decision result bindings do not match its canonical payload"
         )
-    if tuple(row["evidence_id"] for row in evidence_rows) != persisted.evidence_ids:
+    # Bindings retain every result input, including evidence classified as a
+    # blocker or not cited by coverage. The payload lists only evidence used.
+    if not set(persisted.evidence_ids).issubset(
+        row["evidence_id"] for row in evidence_rows
+    ):
         raise OutcomeLedgerDataError(
             "decision evidence bindings do not match its canonical payload"
         )
@@ -612,7 +619,20 @@ def load_evaluation_bundle_locked(
     }
     if decision_evidence_bindings != expected_evidence_bindings:
         raise OutcomeLedgerDataError(
-            "decision evidence does not match exact result evidence bindings"
+            "decision evidence bindings do not match exact result evidence bindings"
+        )
+    reproduced = evaluate_completion(
+        decision_id=persisted.decision_id,
+        criteria=criteria["criteria"],
+        authority_snapshot=snapshot["snapshot"],
+        results=tuple(item["result"] for item in results),
+        evidence=tuple(item["evidence"] for item in evidence),
+        evaluated_at=persisted.evaluated_at,
+        authoritative_event_sequence=persisted.authoritative_event_sequence,
+    )
+    if completion_decision_digest(reproduced) != decision["decision_digest"]:
+        raise OutcomeLedgerDataError(
+            "decision does not match deterministic evaluation of its bound inputs"
         )
     return {
         **decision,
@@ -800,6 +820,54 @@ def _json_digest(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+
+def validate_attempt_result_locked(
+    conn: sqlite3.Connection,
+    *,
+    result: TaskResult,
+    attempt_authority: TaskAttemptAuthority,
+) -> None:
+    current = get_task_attempt_authority_locked(
+        conn,
+        tenant_id=result.tenant_id,
+        workflow_id=result.workflow_id,
+        task_id=result.task_id,
+    )
+    identity = (
+        result.graph_revision,
+        result.task_id,
+        result.attempt_id,
+        result.assignment_id,
+        result.producer_principal_id,
+    )
+    expected = (
+        attempt_authority.graph_revision,
+        attempt_authority.task_id,
+        attempt_authority.attempt_id,
+        attempt_authority.assignment_id,
+        attempt_authority.producer_principal_id,
+    )
+    if current != attempt_authority or identity != expected:
+        raise ValueError("task result does not match current durable attempt authority")
+    row = conn.execute(
+        """
+        SELECT inputs_json, outputs_json FROM agent_actions
+        WHERE id = ? AND agent_run_id = ? AND status = 'executed'
+        """,
+        (attempt_authority.action_id, result.workflow_id),
+    ).fetchone()
+    if row is None:
+        raise ValueError("durable attempt action is no longer executed")
+    payload_hashes = tuple(
+        hashlib.sha256(
+            canonical_json(json.loads(row[column])).encode("utf-8")
+        ).hexdigest()
+        for column in ("inputs_json", "outputs_json")
+    )
+    if (result.task_input_hash, result.payload_hash) != payload_hashes:
+        raise ValueError("task result does not match durable action input and output")
+
+
 __all__ = [
     "get_authority_snapshot_locked",
     "get_completion_contract_locked",
@@ -810,4 +878,5 @@ __all__ = [
     "get_task_result_locked",
     "list_accepted_task_results_locked",
     "load_evaluation_bundle_locked",
+    "validate_attempt_result_locked",
 ]

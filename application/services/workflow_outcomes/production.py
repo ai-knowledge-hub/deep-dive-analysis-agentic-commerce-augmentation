@@ -21,12 +21,14 @@ from application.services.workflow_outcomes.contracts import (
 from application.services.workflow_outcomes.service import WorkflowOutcomeService
 from domain.workflow.outcomes import (
     OUTCOME_SCHEMA_VERSION,
+    COMPLETION_CRITERIA_SCHEMA_VERSION,
     AuthoritativeTaskDefinition,
     CompletionCriteria,
     ContractAuthority,
     CoverageClaim,
     CoverageStatus,
     EvidenceAvailability,
+    EvidenceFreshnessBasis,
     EvidenceProvenance,
     EvidenceRecord,
     EvidenceRequirement,
@@ -39,7 +41,7 @@ from domain.workflow.outcomes import (
 )
 
 
-_POLICY_ID = "sequential-completion-policy:v1"
+_POLICY_ID = "sequential-completion-policy:v2"
 _RESULT_SCHEMA_ID = "agent-action-output"
 _RESULT_SCHEMA_VERSION = "v1"
 _RESULT_SCHEMA_HASH = hashlib.sha256(
@@ -122,6 +124,50 @@ class SequentialCompletionCoordinator:
 
         return self._store.get_completion_operational_view(
             tenant_id=tenant_id, workflow_id=workflow_id
+        )
+
+    def reconcile_completed_run(
+        self, *, tenant_id: str, workflow_id: str
+    ) -> dict[str, Any]:
+        """Trusted host operation: close saved receipts without executing work."""
+        try:
+            with self._store.completed_run_reconciliation(
+                tenant_id=tenant_id, workflow_id=workflow_id
+            ) as token:
+                active = self._store.get_active_completion_contract(
+                    tenant_id=tenant_id, workflow_id=workflow_id
+                )
+                policies = {
+                    hashlib.sha256(
+                        f"sequential-completion-policy:v{v}".encode()
+                    ).hexdigest()
+                    for v in (1, 2)
+                }
+                if active is None or active["criteria"].authority_hash not in policies:
+                    raise OutcomeLedgerConflict(
+                        "Closure requires known sequential completion policy"
+                    )
+                view = self.get_completion_read_model(
+                    tenant_id=tenant_id, workflow_id=workflow_id
+                )
+                if view is None or view.get("authority_state") != "current":
+                    raise OutcomeLedgerConflict(
+                        "Closure requires verified current completion authority"
+                    )
+                if token is not None:
+                    result = self.synchronize_run(run_id=workflow_id, lock_token=token)
+                    if result["status"] != "completed":
+                        raise OutcomeLedgerConflict(
+                            "Saved results do not satisfy completion"
+                        )
+                elif (view.get("authoritative_decision") or {}).get(
+                    "status"
+                ) != "complete":
+                    raise OutcomeLedgerConflict("Terminal completion is not verified")
+        except ValueError as exc:
+            raise OutcomeLedgerConflict(str(exc)) from exc
+        return self._deps.agent_runs.get_agent_run(
+            run_id=workflow_id, client_id=tenant_id
         )
 
     def repair_completion_read_model(
@@ -212,23 +258,17 @@ class SequentialCompletionCoordinator:
         active = self._store.get_active_completion_contract(
             tenant_id=tenant_id, workflow_id=workflow_id
         )
-        if active is not None and active["task_definitions"] == definitions:
-            return {
-                "outcome": "current",
-                "artifact_digest": active["criteria_digest"],
-                "criteria_id": active["criteria"].criteria_id,
-            }
-        criteria_id = f"sequential-criteria:{membership_hash}"
+        criteria_id = f"sequential-criteria:v2:{membership_hash}"
         objective = run.get("objective") or {}
         objective_id = str(objective.get("objective_id") or f"agent-run:{workflow_id}")
         criteria = CompletionCriteria(
             criteria_id=criteria_id,
-            schema_version=OUTCOME_SCHEMA_VERSION,
+            schema_version=COMPLETION_CRITERIA_SCHEMA_VERSION,
             tenant_id=tenant_id,
             workflow_id=workflow_id,
             graph_revision=int(run["active_graph_revision"]),
             objective_id=objective_id,
-            criteria_version=f"v1:{membership_hash}",
+            criteria_version=f"v2:{membership_hash}",
             publishing_authority=PRODUCTION_HOST_AUTHORITY.publishing_authority,
             authority_hash=PRODUCTION_HOST_AUTHORITY.criteria_authority_hash,
             required_task_ids=tuple(item.task_id for item in definitions),
@@ -240,15 +280,27 @@ class SequentialCompletionCoordinator:
                     max_age_seconds=86400,
                     require_verified_receipt=False,
                     allowed_source_types=("sequential_runtime",),
+                    freshness_basis=EvidenceFreshnessBasis.RESULT_VALIDATION_TIME,
                 )
                 for item in definitions
             ),
             created_at=now,
         )
+        if (
+            active is not None
+            and active["task_definitions"] == definitions
+            and replace(criteria, created_at=active["criteria"].created_at)
+            == active["criteria"]
+        ):
+            return {
+                "outcome": "current",
+                "artifact_digest": active["criteria_digest"],
+                "criteria_id": active["criteria"].criteria_id,
+            }
         command = _command(
             workflow_id=workflow_id,
             tenant_id=tenant_id,
-            purpose=f"publish:{membership_hash}",
+            purpose=f"publish:v2:{membership_hash}",
             authority=PRODUCTION_HOST_AUTHORITY.publishing_authority,
             now=now,
         )
