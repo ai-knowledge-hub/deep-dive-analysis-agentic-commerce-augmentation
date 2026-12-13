@@ -64,12 +64,12 @@ function ConnectedRunControls({ run, actions, onRefresh }: { run: AgentRun; acti
     <SavedRunAccess clientId={clientId} runId={run.id} state={renewal} connected={Boolean(connected)} terminal={terminal} unavailable={accessError} onRetry={() => setAccessVersion((value) => value + 1)} onRefresh={refreshAccess} />
     {["paused", "failed"].includes(run.status ?? "") && actions.filter((a) => a.capability_name === "freeze_retrieval_protocol" && ["executing", "failed"].includes(a.status ?? "")).map((a) =>
       <CheckpointRecoveryControls key={`${clientId}:${run.id}:${a.id}:${provider?.session.connection_id ?? "none"}`} clientId={clientId} runId={run.id} actionId={a.id} connected={Boolean(connected)} sessionConnected={Boolean(provider?.session.connected)} statusUnavailable={provider?.statusUnavailable} onRefresh={refreshAccess} />)}
-    {actions.every((item) => item.status === "proposed") && <><p>Verify the credit budget for this run before approving actions. This also retries a temporary setup failure.</p><button type="button" disabled={!connected || busy || budgetVerified} onClick={async () => {
+    {actions.length > 0 && actions.every((item) => item.status === "proposed") && <><p>{budgetVerified ? "Review each step before you approve it." : "Check the budget before approving the first step. This check runs no model."}</p><button type="button" className={budgetVerified ? "button workspace-budget-verified" : "button button--primary"} disabled={!connected || busy || budgetVerified} onClick={async () => {
       setBusy(true); setError(null);
       try { await providerRequest(clientId, { operation: "enroll", run_id: run.id }); setBudgetVerified(true); }
       catch (reason) { setError(reason instanceof Error ? reason.message : "Budget setup unavailable"); }
       finally { setBusy(false); }
-    }}>{budgetVerified ? "Credit budget verified" : "Verify credit budget"}</button></>}
+    }}>{budgetVerified ? "Credit budget verified" : busy ? "Checking budget…" : "Verify credit budget"}</button></>}
     {terminal && <p>This run is stopped. Its evidence remains available. Use an offered recovery review to continue eligible saved work; other failures need a separately reviewed recovery plan.</p>}
     {!terminal && action && run.status !== "paused" && <>
       {!connected && <p>Connect the reviewed session before executing this approved action.</p>}

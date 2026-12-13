@@ -9,7 +9,11 @@ const get = vi.mocked(getExperiment);
 const record = (id = "archived", client = "tenant"): Experiment => ({ id, client_id: client, product_id: "outside-current-filter", name: `Saved ${id}` });
 function View({ id = "archived", tenant = "tenant", user = "human" }: { id?: string; tenant?: string; user?: string | null }) {
   return <SavedExperimentBoundary experimentId={id} clientId={tenant} userId={user} backHref="/?conversation=saved">
-    {(experiment) => <h2>{experiment.name}</h2>}
+    {(experiment, refresh) => <>
+      <h2>{experiment.name}</h2>
+      <button onClick={() => refresh(experiment.id)}>Refresh saved experiment</button>
+      <button onClick={() => refresh("unrelated")}>Change another experiment</button>
+    </>}
   </SavedExperimentBoundary>;
 }
 const originalStorage = Object.getOwnPropertyDescriptor(window, "localStorage");
@@ -38,6 +42,38 @@ it("loads the exact record without waiting for recent or product-filtered lists"
   expect(screen.getByRole("heading", { name: "Saved archived" })).toBeVisible();
   expect(get).toHaveBeenCalledWith("archived", "tenant", "human", expect.any(AbortSignal));
 });
+it("keeps the workspace mounted and ignores a superseded refresh after a second change", async () => {
+  let finish!: (value: { experiment: Experiment }) => void;
+  get.mockResolvedValueOnce({ experiment: record() })
+    .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+    .mockResolvedValueOnce({ experiment: { ...record(), name: "Latest" } });
+  render(<View />);
+  const refresh = await screen.findByRole("button", { name: "Refresh saved experiment" });
+  fireEvent.click(screen.getByText("Change another experiment"));
+  expect(get).toHaveBeenCalledTimes(1);
+  fireEvent.click(refresh);
+  expect(refresh).toBeInTheDocument();
+  const pending = get.mock.calls[1][3]!;
+  fireEvent.click(refresh);
+  expect(pending.aborted).toBe(true);
+  expect(await screen.findByRole("heading", { name: "Latest" })).toBeVisible();
+  await act(async () => finish({ experiment: record() }));
+  expect(screen.getByRole("heading", { name: "Latest" })).toBeVisible();
+  expect(get).toHaveBeenLastCalledWith("archived", "tenant", "human", expect.any(AbortSignal));
+});
+
+it("blocks a mismatched refresh and retries the read without repeating the change", async () => {
+  get.mockResolvedValueOnce({ experiment: record() })
+    .mockResolvedValueOnce({ experiment: record("archived", "another-tenant") })
+    .mockResolvedValueOnce({ experiment: { ...record(), name: "Recovered" } });
+  render(<View />);
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh saved experiment" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("could not be read in this tenant");
+  expect(screen.queryByText("Saved archived")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry experiment lookup" }));
+  expect(await screen.findByRole("heading", { name: "Recovered" })).toBeVisible();
+});
+
 it.each(["id", "tenant"])("rejects a substituted %s before mounting the workspace", async (fault) => {
   get.mockResolvedValue({ experiment: record(fault === "id" ? "other" : "archived", fault === "tenant" ? "other" : "tenant") });
   render(<View />);

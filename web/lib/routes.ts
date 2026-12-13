@@ -40,3 +40,20 @@ export function buildSimulationHref(
 ): string {
   return buildHref("/simulation", { experimentId: context.experimentId, runId });
 }
+
+// Carry a conversation identifier, never a caller-supplied redirect URL.
+export function fromConversation(href: string, sessionId?: string, outcome = false) {
+  if (!sessionId || !/^\/(runs|experiments)(?:[?#]|$)/.test(href)) return href;
+  const [path, hash] = href.split("#");
+  const [route, query] = path.split("?");
+  const params = new URLSearchParams({ from_conversation: sessionId });
+  if (outcome) params.set("from_outcome", "1");
+  return route + "?" + params + (query ? "&" + query : "") + (hash ? "#" + hash : "");
+}
+
+export function conversationReturn(params: Pick<URLSearchParams, "get">) {
+  const id = params.get("from_conversation");
+  if (!id) return null;
+  const hash = params.get("from_outcome") === "1" ? "#workspace-outcome" : "";
+  return `/?conversation=${encodeURIComponent(id)}${hash}`;
+}

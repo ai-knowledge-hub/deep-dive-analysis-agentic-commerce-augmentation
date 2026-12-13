@@ -258,6 +258,7 @@ export function OperatorConsoleChat({
     const requestId = requestRef.current + 1;
     requestRef.current = requestId;
     const assistantId = `assistant-${requestId}`;
+    setStatus("preparing_reply");
     setError(null);
     setDraft("");
     setCommandReceipt(null);
@@ -273,7 +274,7 @@ export function OperatorConsoleChat({
         sessionId,
         {
           onStatus: (phase) => {
-            if (requestRef.current === requestId) setStatus(phase);
+            if (requestRef.current === requestId) setStatus(phase || "preparing_reply");
           },
           onDelta: (delta) => {
             if (requestRef.current !== requestId) return;
@@ -349,11 +350,11 @@ export function OperatorConsoleChat({
         policyCount={counts.policy}
         selectedAction={selectedAction}
       />}
-      <OperatorChatThread messages={messages} workspace={Boolean(presentation)} />
+      <OperatorChatThread messages={messages} workspace={Boolean(presentation)} status={status} />
       {presentation && outcomeContent}
       {presentation && run?.error && <p role="alert">{run.error}</p>}
-      {presentation && (pendingProposal || !["completed", "canceled", "cancelled"].includes(run?.status ?? "")) && <section className="workspace-next-step" aria-label="Next step">
-        <h2>{pendingProposal ? "Your approval is needed" : "Next step"}</h2>
+      {presentation && (pendingProposal || !["completed", "canceled", "cancelled"].includes(run?.status ?? "")) && <section id="workspace-next-step" tabIndex={-1} className="workspace-next-step" aria-label="Next step">
+        <h2>{pendingProposal ? "Review your decision" : "Next step"}</h2>
         {pendingProposal ? <OperatorCommandDecision proposal={pendingProposal} receipt={null} runId={run?.id ?? ""}
           confirming={Boolean(confirmingProposalId) || Boolean(status)} onConfirm={(proposal) => void confirmCommand(proposal)} onRefresh={refreshActionReview}
           onDismiss={(id) => setDismissedProposalIds((current) => [...current, id])} /> : <>
@@ -364,7 +365,7 @@ export function OperatorConsoleChat({
       </section>}
 
 
-      {error ? <div className="panel__notice panel__notice--error">{error}</div> : null}
+      {error ? <div role="alert" className="panel__notice panel__notice--error">{error}</div> : null}
       {latestResponse && <>
           {latestResponse.warnings.some((warning) => warning.code === "action_review_target_required") ? (
             <div className="panel__actions" aria-label="Select an action to review">
@@ -418,7 +419,7 @@ export function OperatorConsoleChat({
           >
             Ask
           </button>
-          {status ? <span className="panel__muted">{status.replaceAll("_", " ")}</span> : null}
+          {!presentation && status ? <span className="panel__muted">{status.replaceAll("_", " ")}</span> : null}
         </div>
       </form>
 

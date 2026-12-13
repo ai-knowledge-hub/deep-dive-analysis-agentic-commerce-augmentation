@@ -63,19 +63,32 @@ import { useExperimentVariantActions } from "../../components/experiments/useExp
 import { useLatestExperimentAgentRun } from "../../components/experiments/useLatestExperimentAgentRun";
 import { useSimulationCopyRevisions } from "../../components/experiments/useSimulationCopyRevisions";
 import {
+  conversationReturn,
   buildExperimentHref,
   buildRunsHref,
   buildSimulationHref,
   buildValidationHref,
 } from "../../lib/routes";
 
-type Props = { linkedExperiment?: Experiment };
+function backLabel(chatHref: string | null, runId: string) {
+  if (chatHref) return "Back to chat";
+  return runId ? "Back to selected run" : "Back to Lab";
+}
+
+type Props = {
+  linkedExperiment?: Experiment;
+  onExperimentChanged?: (experimentId: string) => void;
+};
 function experimentSubtitle(experiment: Experiment | undefined, productName: string | null) {
   if (experiment) return `Saved experiment: ${experiment.name}`;
   return productName ? `Experiment results for ${productName}` : "Track query batteries, variants, and outcomes.";
 }
 
-function ExperimentsPageContent({ linkedExperiment }: Props) {
+function useJsonFormText(value?: Record<string, unknown> | null) {
+  return useMemo(() => value ? JSON.stringify(value, null, 2) : "", [value]);
+}
+
+function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAppUser();
@@ -273,12 +286,14 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
       const safeRetrievalLimit = Number.isFinite(parsedRetrievalLimit)
         ? Math.max(1, Math.min(10, parsedRetrievalLimit))
         : 5;
-      return runExperiment(experimentId, variantId, userId, {
+      const result = await runExperiment(experimentId, variantId, userId, {
         execution_mode: experimentRunMode,
         retrieval_max_results: safeRetrievalLimit,
       });
+      onExperimentChanged?.(experimentId);
+      return result;
     },
-    [experimentRunMode, retrievalMaxResults, userId],
+    [experimentRunMode, onExperimentChanged, retrievalMaxResults, userId],
   );
 
   useEffect(() => {
@@ -410,6 +425,7 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
     [variants],
   );
 
+  const chatHref = conversationReturn(searchParams);
   const experimentBackHref = useMemo(() => {
     if (!runIdParam) {
       return "/lab";
@@ -473,33 +489,30 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
   }, [selectedBattery]);
 
   useEffect(() => {
-    if (selectedExperiment) {
-      setScheduleForm({
-        enabled: Boolean(selectedExperiment.schedule_enabled),
-        intervalMinutes: String(
-          selectedExperiment.schedule_interval_minutes ?? 1440,
-        ),
-      });
-      setScheduleStatus(null);
-    }
-  }, [selectedExperiment]);
+    setScheduleStatus(null);
+  }, [selectedExperimentId]);
 
+  const scheduled = selectedExperiment?.schedule_enabled;
+  const intervalMinutes = selectedExperiment?.schedule_interval_minutes;
   useEffect(() => {
-    if (!selectedExperiment) return;
-    const hypothesisText = selectedExperiment.hypothesis
-      ? JSON.stringify(selectedExperiment.hypothesis, null, 2)
-      : "";
-    const competitorPolicyText = selectedExperiment.competitor_policy
-      ? JSON.stringify(selectedExperiment.competitor_policy, null, 2)
-      : "";
+    setScheduleForm({ enabled: Boolean(scheduled), intervalMinutes: String(intervalMinutes ?? 1440) });
+  }, [selectedExperimentId, scheduled, intervalMinutes]);
+
+  // A timestamp-only refresh must not overwrite edits in the experiment form.
+  const savedName = selectedExperiment?.name;
+  const savedBatteryId = selectedExperiment?.battery_id;
+  const hypothesisText = useJsonFormText(selectedExperiment?.hypothesis);
+  const competitorPolicyText = useJsonFormText(selectedExperiment?.competitor_policy);
+  useEffect(() => {
+    if (!selectedExperimentId) return;
     setExperimentForm((prev) => ({
       ...prev,
-      name: selectedExperiment.name ?? prev.name,
-      batteryId: selectedExperiment.battery_id ?? prev.batteryId,
+      name: savedName ?? prev.name,
+      batteryId: savedBatteryId ?? prev.batteryId,
       hypothesis: hypothesisText || prev.hypothesis,
       competitorPolicy: competitorPolicyText || prev.competitorPolicy,
     }));
-  }, [selectedExperiment]);
+  }, [selectedExperimentId, savedName, savedBatteryId, hypothesisText, competitorPolicyText]);
 
   const handleCloseHistory = useCallback(() => {
     if (isHistoryClosing) return;
@@ -648,6 +661,12 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
     ],
   );
 
+  const refreshExperiment = useCallback(async (experimentId: string) => {
+    onExperimentChanged?.(experimentId);
+    const response = await listExperiments(userId, productId ?? undefined);
+    setExperiments(response.experiments ?? []);
+  }, [onExperimentChanged, productId, setExperiments, userId]);
+
   const handleScheduleSave = useCallback(async () => {
     if (!selectedExperimentId) return;
     const interval = Number(scheduleForm.intervalMinutes);
@@ -662,18 +681,16 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
         interval_minutes: scheduleForm.enabled ? interval : undefined,
         user_id: userId ?? undefined,
       });
-      const response = await listExperiments(userId, productId ?? undefined);
-      setExperiments(response.experiments ?? []);
+      await refreshExperiment(selectedExperimentId);
       setScheduleStatus("Schedule updated.");
     } catch (error) {
       setScheduleStatus("Failed to update schedule.");
     }
   }, [
-    productId,
+    refreshExperiment,
     scheduleForm.enabled,
     scheduleForm.intervalMinutes,
     selectedExperimentId,
-    setExperiments,
     userId,
   ]);
 
@@ -682,11 +699,7 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
     setScheduleStatus(null);
     try {
       await backfillExperiment(selectedExperimentId, userId);
-      const experimentsResponse = await listExperiments(
-        userId,
-        productId ?? undefined,
-      );
-      setExperiments(experimentsResponse.experiments ?? []);
+      await refreshExperiment(selectedExperimentId);
       const [runsResponse, metricsResponse] = await Promise.all([
         listExperimentRuns(selectedExperimentId, userId),
         listExperimentMetrics(selectedExperimentId, userId),
@@ -699,10 +712,9 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
       setScheduleStatus("Backfill failed.");
     }
   }, [
-    productId,
     refreshExecutionState,
+    refreshExperiment,
     selectedExperimentId,
-    setExperiments,
     setMetrics,
     setRuns,
     userId,
@@ -839,8 +851,7 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
           status: "active",
           user_id: userId,
         });
-        const refreshed = await listExperiments(userId, productId ?? undefined);
-        setExperiments(refreshed.experiments ?? []);
+        await refreshExperiment(experimentId);
         setExperimentStatus("Experiment saved as active.");
       } catch (error) {
         setFormError(
@@ -850,7 +861,7 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
         setSavingExperimentId(null);
       }
     },
-    [productId, setExperiments, userId],
+    [refreshExperiment, userId],
   );
 
   const handleUseBelief = useCallback((belief: BrandBelief) => {
@@ -1541,7 +1552,8 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
             title="Experiments"
             subtitle={experimentSubtitle(linkedExperiment, productName)}
             onMenu={() => setSidebarOpen(true)}
-            onBack={() => router.push(experimentBackHref)}
+            backLabel={backLabel(chatHref, runIdParam)}
+            onBack={() => router.push(chatHref ?? experimentBackHref)}
             actions={
               <div className="summary-card__toggle">
                 <button
@@ -1986,10 +1998,10 @@ function ExperimentsPageContent({ linkedExperiment }: Props) {
   );
 }
 
-export default function ExperimentsPage({ linkedExperiment }: Props) {
+export default function ExperimentsPage(props: Props) {
   return (
     <Suspense fallback={null}>
-      <ExperimentsPageContent linkedExperiment={linkedExperiment} />
+      <ExperimentsPageContent {...props} />
     </Suspense>
   );
 }
