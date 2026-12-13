@@ -29,6 +29,13 @@ function restoreDraft(id: string, result: WorkspaceHistory, saved: Map<string, s
   const value = saved?.get(id);
   if (value && result.session_id === id) setDrafts((current) => ({ ...current, [id]: value }));
 }
+function clearConversationUrl() {
+  // On mount, Next may still be installing its history hooks. Keep the
+  // router state so Back can restore Home after an in-app navigation.
+  if (window.location.search || window.location.hash) {
+    window.history.replaceState(window.history.state, "", "/");
+  }
+}
 function initialDestination() {
   const { search, hash } = window.location;
   return {
@@ -84,7 +91,7 @@ export function useOperatorWorkspace(clientId: string, userId: string | null) {
     setGeneration((value) => value + 1);
     setDrafts((current) => ({ ...current, new: "" }));
     setHistory(null); setReply(null); setBusy(false); setError(null); setLoadingOlder(false);
-    window.history.replaceState(null, "", "/");
+    clearConversationUrl();
   }, [setDrafts]);
   useEffect(() => {
     // Next commits the browser URL after render. Read it once on mount and
