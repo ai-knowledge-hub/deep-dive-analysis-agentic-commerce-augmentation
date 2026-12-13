@@ -154,7 +154,7 @@ export function OptimizationComparison({
         .optimization-empty {
           padding: 3rem;
           text-align: center;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .comparison-header {
@@ -167,13 +167,13 @@ export function OptimizationComparison({
           margin: 0;
           font-size: 1.125rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
         }
 
         .comparison-subtitle {
           margin: 0;
           font-size: 0.875rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .comparison-list {
@@ -183,16 +183,16 @@ export function OptimizationComparison({
         }
 
         .comparison-item {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.5rem;
           transition: all 0.2s;
         }
 
         .comparison-item:hover {
-          background: rgba(255, 255, 255, 0.05);
-          border-color: rgba(28, 200, 134, 0.3);
+          background: rgba(var(--ink-rgb), 0.05);
+          border-color: rgba(var(--ink-rgb), 0.3);
         }
 
         .comparison-item__header {
@@ -201,7 +201,7 @@ export function OptimizationComparison({
           align-items: center;
           margin-bottom: 1.5rem;
           padding-bottom: 1rem;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+          border-bottom: 1px solid var(--border);
         }
 
         .comparison-item__title {
@@ -221,13 +221,13 @@ export function OptimizationComparison({
           border-radius: 50%;
           font-size: 0.75rem;
           font-weight: 700;
-          color: #3b82f6;
+          color: var(--info);
         }
 
         .item-name {
           font-size: 1rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.9);
+          color: var(--text-primary);
         }
 
         .comparison-item__score {
@@ -241,13 +241,13 @@ export function OptimizationComparison({
           font-size: 0.65rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .score-value {
           font-size: 1.25rem;
           font-weight: 700;
-          color: #1cc886;
+          color: var(--accent);
         }
 
         .comparison-item__body {
@@ -281,8 +281,8 @@ export function OptimizationComparison({
         }
 
         .comparison-side--after {
-          background: rgba(28, 200, 134, 0.05);
-          border: 1px solid rgba(28, 200, 134, 0.2);
+          background: rgba(var(--ink-rgb), 0.05);
+          border: 1px solid rgba(var(--ink-rgb), 0.2);
           border-radius: 6px;
           padding: 1rem;
         }
@@ -301,14 +301,14 @@ export function OptimizationComparison({
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
         }
 
         .side-text {
           margin: 0;
           font-size: 0.875rem;
           line-height: 1.6;
-          color: rgba(255, 255, 255, 0.85);
+          color: var(--text-primary);
         }
 
         .comparison-arrow {
@@ -316,17 +316,17 @@ export function OptimizationComparison({
           align-items: center;
           justify-content: center;
           font-size: 1.5rem;
-          color: #1cc886;
+          color: var(--accent);
           padding-top: 2rem;
         }
 
         .expand-btn {
           margin-top: 1rem;
           padding: 0.5rem 1rem;
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.05);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
-          color: #1cc886;
+          color: var(--accent);
           font-size: 0.75rem;
           font-weight: 600;
           cursor: pointer;
@@ -335,8 +335,8 @@ export function OptimizationComparison({
         }
 
         .expand-btn:hover {
-          background: rgba(28, 200, 134, 0.1);
-          border-color: #1cc886;
+          background: rgba(var(--ink-rgb), 0.1);
+          border-color: var(--accent);
         }
       `}</style>
     </div>

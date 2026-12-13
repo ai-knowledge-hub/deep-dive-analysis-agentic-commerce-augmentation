@@ -1211,14 +1211,6 @@ function SimulationPageContent() {
           setHistoryClosing(false);
         }}
       />
-      {isSidebarOpen && (
-        <button
-          type="button"
-          className="sidebar-overlay is-visible"
-          onClick={() => setSidebarOpen(false)}
-          aria-label="Close menu"
-        />
-      )}
       {deleteTargetId && (
         <div className="modal-overlay" role="dialog" aria-modal="true">
           <div className="modal">
@@ -1289,7 +1281,7 @@ function SimulationPageContent() {
               }
               router.push("/lab");
             }}
-            backLabel={runIdParam ? "Back to validation" : undefined}
+            backLabel={runIdParam ? "Back to validation" : "Back to Lab"}
           />
           {runIdParam ? (
             <section className="panel__notice panel__notice--info">

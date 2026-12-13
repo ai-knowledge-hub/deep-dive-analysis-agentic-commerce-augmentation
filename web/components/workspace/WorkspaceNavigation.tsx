@@ -28,12 +28,15 @@ export function WorkspaceNavigation({ conversations, activeId, onNew, onSelect, 
       {conversations.has_more && <p className="workspace-note">Showing recent conversations. Open an older conversation with its saved link.</p>}
     </nav>
     <div className="workspace-sidebar-footer">
-      <details className="workspace-advanced"><summary>Advanced workspace</summary><nav aria-label="Control plane">
-        <Link href="/inbox">Inbox</Link><Link href={fromConversation("/runs", activeId)}>Runs</Link><Link href="/interventions">Interventions</Link><Link href="/learnings">Insights</Link><Link href="/lab">Lab</Link>
+      <details className="workspace-advanced"><summary>Advanced workspace</summary><nav aria-label="Supervision">
+        <strong>Supervision</strong>
+        <Link href="/inbox">Inbox</Link><Link href={fromConversation("/runs", activeId)}>Runs</Link><Link href="/interventions">Interventions</Link><Link href="/learnings">Insights</Link>
+      </nav><nav aria-label="Lab tools">
+        <strong>Lab tools</strong><Link href="/lab">Lab</Link>
         <Link href="/alignment">Alignment</Link><Link href="/evidence">Evidence</Link><Link href="/simulation">Simulation</Link><Link href={fromConversation("/experiments", activeId)}>Experiments</Link><Link href="/validation">Validation</Link><Link href="/overview">Overview</Link>
       </nav></details>
       <button onClick={onTheme}><WorkspaceIcon name="sun" />{dark ? "Light appearance" : "Dark appearance"}</button>
-      <WorkspaceAccount dark={dark} />
+      <WorkspaceAccount />
     </div>
   </>;
 }

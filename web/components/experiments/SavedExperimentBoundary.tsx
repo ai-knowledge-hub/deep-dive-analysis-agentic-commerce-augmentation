@@ -37,10 +37,10 @@ export function SavedExperimentBoundary({ experimentId, clientId, userId, backHr
   }, [experimentId, clientId, userId, scope, attempt]);
   const current = result?.scope === scope ? result : null;
   if (current?.experiment) return <>{children(current.experiment, refresh)}</>;
-  return <main className="detail__main">
+  return <main className="workspace-main">
     <h1>Saved experiment</h1>
     {!clientId || !userId ? <p role="status">Select a tenant and sign in to view the saved experiment.</p>
-      : current?.error ? <><p role="alert">{current.error} No other experiment has been selected.</p><button type="button" onClick={() => retry((value) => value + 1)}>Retry experiment lookup</button></>
+      : current?.error ? <><p role="alert">{current.error} No other experiment has been selected.</p><button type="button" className="button button--ghost" onClick={() => retry((value) => value + 1)}>Retry experiment lookup</button></>
       : <p role="status">Loading the saved experiment…</p>}
     <Link href={backHref}>Back to chat</Link>
   </main>;

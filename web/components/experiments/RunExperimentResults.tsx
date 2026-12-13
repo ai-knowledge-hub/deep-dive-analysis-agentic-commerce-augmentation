@@ -40,10 +40,10 @@ export function RunExperimentResults({ runId, experimentId, clientId, userId }: 
       window.location.assign(`/?conversation=${encodeURIComponent(history.session_id)}`);
     } catch { if (activeScope.current !== scope) return; setError("The conversation could not be opened. Inspect the saved run or try again."); }
   }
-  return <main className="detail__main" style={{ maxWidth: 760, margin: "0 auto", padding: 24 }}>
+  return <main className="workspace-main saved-results">
     <h1>Saved run results</h1>
     <p>Only accepted results linked to this run are shown. Experiment history is available separately.</p>
-    <div className="panel__actions"><button type="button" onClick={() => void returnToChat()}>Back to chat</button><button type="button" onClick={() => setRefresh((v) => v + 1)}>Refresh results</button><a href={`/runs?run_id=${encodeURIComponent(runId)}`}>Inspect run</a></div>
+    <div className="panel__actions"><button type="button" className="button button--primary" onClick={() => void returnToChat()}>Back to chat</button><button type="button" className="button button--ghost" onClick={() => setRefresh((v) => v + 1)}>Refresh results</button><a href={`/runs?run_id=${encodeURIComponent(runId)}`}>Inspect run</a></div>
     {error && <p role="alert">{error}</p>}
     {(!clientId || !userId) && <p role="status">Select a tenant and sign in to view saved results.</p>}
     {clientId && userId && !data && !error && <p role="status">Loading saved results…</p>}

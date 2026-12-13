@@ -40,9 +40,9 @@ export function EvidenceCard({
       ? product.metadata.alignment_score
       : null;
   const getScoreColor = (score: number): string => {
-    if (score >= 0.7) return "#1cc886"; // green - high
-    if (score >= 0.5) return "rgba(255, 255, 255, 0.7)"; // neutral - medium
-    return "rgba(255, 255, 255, 0.45)"; // neutral - low
+    if (score >= 0.7) return "var(--success)"; // green - high
+    if (score >= 0.5) return "var(--text-secondary)"; // neutral - medium
+    return "var(--text-secondary)"; // neutral - low
   };
 
   const getScoreLabel = (score: number): string => {
@@ -157,8 +157,8 @@ export function EvidenceCard({
 
       <style jsx>{`
         .evidence-card {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.1rem;
           transition: all 0.2s;
@@ -168,8 +168,8 @@ export function EvidenceCard({
         }
 
         .evidence-card:hover {
-          background: rgba(255, 255, 255, 0.05);
-          border-color: rgba(28, 200, 134, 0.3);
+          background: rgba(var(--ink-rgb), 0.05);
+          border-color: rgba(var(--ink-rgb), 0.3);
           transform: translateY(-2px);
         }
 
@@ -180,7 +180,7 @@ export function EvidenceCard({
           gap: 1rem;
           margin-bottom: 0.75rem;
           padding-bottom: 0.75rem;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+          border-bottom: 1px solid var(--border);
         }
 
         .evidence-card__title {
@@ -196,19 +196,19 @@ export function EvidenceCard({
           justify-content: center;
           width: 28px;
           height: 28px;
-          background: rgba(28, 200, 134, 0.08);
-          border: 1px solid rgba(28, 200, 134, 0.2);
+          background: rgba(var(--ink-rgb), 0.08);
+          border: 1px solid rgba(var(--ink-rgb), 0.2);
           border-radius: 50%;
           font-size: 0.8rem;
           font-weight: 700;
-          color: rgba(140, 255, 208, 0.9);
+          color: var(--accent);
         }
 
         .evidence-card__title h5 {
           margin: 0;
           font-size: 0.95rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
           line-height: 1.4;
           word-break: break-word;
         }
@@ -235,7 +235,7 @@ export function EvidenceCard({
           font-size: 0.65rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           margin-top: 0.25rem;
         }
 
@@ -256,8 +256,8 @@ export function EvidenceCard({
         .evidence-section--optimized {
           position: relative;
           padding: 1rem;
-          background: rgba(28, 200, 134, 0.04);
-          border: 1px solid rgba(28, 200, 134, 0.18);
+          background: rgba(var(--ink-rgb), 0.04);
+          border: 1px solid rgba(var(--ink-rgb), 0.18);
           border-radius: 6px;
         }
 
@@ -266,14 +266,14 @@ export function EvidenceCard({
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .description-text {
           margin: 0;
           font-size: 0.875rem;
           line-height: 1.6;
-          color: rgba(255, 255, 255, 0.85);
+          color: var(--text-primary);
           word-break: break-word;
           overflow-wrap: anywhere;
           display: -webkit-box;
@@ -283,7 +283,7 @@ export function EvidenceCard({
         }
 
         .description-text--optimized {
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
           -webkit-line-clamp: 8;
         }
 
@@ -292,8 +292,8 @@ export function EvidenceCard({
           top: -10px;
           right: 1rem;
           padding: 0.25rem 0.75rem;
-          background: rgba(28, 200, 134, 0.2);
-          color: rgba(140, 255, 208, 0.95);
+          background: rgba(var(--ink-rgb), 0.2);
+          color: var(--accent);
           font-size: 0.65rem;
           font-weight: 700;
           text-transform: uppercase;
@@ -307,7 +307,7 @@ export function EvidenceCard({
           gap: 0.5rem;
           margin-top: 0.5rem;
           padding-top: 1rem;
-          border-top: 1px solid rgba(255, 255, 255, 0.05);
+          border-top: 1px solid var(--border);
         }
 
         .metadata-row {
@@ -325,22 +325,22 @@ export function EvidenceCard({
 
         .metadata-label {
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .metadata-value {
-          color: rgba(255, 255, 255, 0.8);
+          color: var(--text-primary);
         }
 
         .metadata-link {
-          color: rgba(140, 255, 208, 0.9);
+          color: var(--accent);
           text-decoration: none;
           font-weight: 600;
           transition: color 0.2s;
         }
 
         .metadata-link:hover {
-          color: rgba(140, 255, 208, 1);
+          color: var(--accent);
           text-decoration: underline;
         }
 
@@ -353,9 +353,9 @@ export function EvidenceCard({
         .metadata-chip {
           padding: 0.2rem 0.5rem;
           border-radius: 999px;
-          background: rgba(28, 200, 134, 0.1);
-          border: 1px solid rgba(28, 200, 134, 0.25);
-          color: rgba(140, 255, 208, 0.9);
+          background: rgba(var(--ink-rgb), 0.1);
+          border: 1px solid rgba(var(--ink-rgb), 0.25);
+          color: var(--accent);
           font-size: 0.65rem;
           text-transform: uppercase;
           letter-spacing: 0.04em;
@@ -366,7 +366,7 @@ export function EvidenceCard({
         }
 
         .evidence-card__body::-webkit-scrollbar-thumb {
-          background: rgba(255, 255, 255, 0.12);
+          background: rgba(var(--ink-rgb), 0.12);
           border-radius: 6px;
         }
 

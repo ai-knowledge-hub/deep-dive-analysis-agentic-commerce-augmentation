@@ -39,10 +39,10 @@ export function StatisticalAnalysis({
 
   const getEffectSizeColor = (effectSize: number): string => {
     const abs = Math.abs(effectSize);
-    if (abs < 0.2) return "#94a3b8"; // gray
-    if (abs < 0.5) return "#fbbf24"; // yellow
-    if (abs < 0.8) return "#fb923c"; // orange
-    return "#1cc886"; // green
+    if (abs < 0.2) return "var(--text-muted)"; // gray
+    if (abs < 0.5) return "var(--warning)"; // yellow
+    if (abs < 0.8) return "var(--caution)"; // orange
+    return "var(--success)"; // green
   };
 
   const variantALabel =
@@ -155,7 +155,7 @@ export function StatisticalAnalysis({
         }
 
         .stats-section {
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+          border-bottom: 1px solid rgba(var(--ink-rgb), 0.1);
           padding-bottom: 1rem;
         }
 
@@ -167,7 +167,7 @@ export function StatisticalAnalysis({
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           margin: 0 0 0.5rem 0;
         }
 
@@ -179,11 +179,11 @@ export function StatisticalAnalysis({
 
         .stats-variant {
           font-weight: 600;
-          color: #1cc886;
+          color: var(--accent);
         }
 
         .stats-vs {
-          color: rgba(255, 255, 255, 0.4);
+          color: var(--text-secondary);
           font-size: 0.875rem;
         }
 
@@ -200,13 +200,13 @@ export function StatisticalAnalysis({
 
         .stats-subtext {
           font-size: 0.875rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .effect-size-bar {
           margin-top: 0.5rem;
           height: 8px;
-          background: rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
           overflow: hidden;
         }
@@ -220,7 +220,7 @@ export function StatisticalAnalysis({
           position: relative;
           margin-top: 0.5rem;
           height: 8px;
-          background: rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
         }
 
@@ -229,7 +229,7 @@ export function StatisticalAnalysis({
           top: 0;
           width: 2px;
           height: 8px;
-          background: rgba(255, 255, 255, 0.4);
+          background: var(--text-secondary);
           transform: translateX(-50%);
         }
 
@@ -237,22 +237,22 @@ export function StatisticalAnalysis({
           position: absolute;
           top: 0;
           height: 8px;
-          background: rgba(28, 200, 134, 0.6);
+          background: var(--accent);
           border-radius: 4px;
         }
 
         .stats-recommendation {
           margin-top: 1.5rem;
           padding: 1rem;
-          background: rgba(28, 200, 134, 0.1);
-          border-left: 3px solid #1cc886;
+          background: rgba(var(--ink-rgb), 0.1);
+          border-left: 3px solid var(--accent);
           border-radius: 4px;
           font-size: 0.875rem;
           line-height: 1.5;
         }
 
         .stats-recommendation strong {
-          color: #1cc886;
+          color: var(--accent);
         }
       `}</style>
     </div>

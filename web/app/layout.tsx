@@ -1,4 +1,6 @@
+import "./appearance.css";
 import "./globals.css";
+import "./workspace-pages.css";
 import { WorkspaceDrafts } from "../components/workspace/WorkspaceDrafts";
 import type { ReactNode } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -7,35 +9,34 @@ import { isMockAuthEnabled } from "../lib/auth-mode";
 import { AIProvidersProvider } from "../components/providers/AIProvidersProvider";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  if (isMockAuthEnabled()) {
-    return (
-      <html lang="en">
-        <head>
-          <title>Intentionality Commerce</title>
-          <meta
-            name="description"
-            content="Intentionality optimization for AI commerce discovery"
-          />
-        </head>
-        <body>
-          <TenantProvider><AIProvidersProvider><WorkspaceDrafts>{children}</WorkspaceDrafts></AIProvidersProvider></TenantProvider>
-        </body>
-      </html>
-    );
-  }
-
+  const document = (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <title>Intentionality Commerce</title>
+        <meta name="description" content="Intentionality optimization for AI commerce discovery" />
+        {/* Apply the saved theme before the first paint, including on direct links. */}
+        <script dangerouslySetInnerHTML={{ __html:
+          'try{if(localStorage.getItem("workspace-appearance")==="dark")document.documentElement.dataset.appearance="dark"}catch{}'
+        }} />
+      </head>
+      <body>
+        <TenantProvider><AIProvidersProvider><WorkspaceDrafts>{children}</WorkspaceDrafts></AIProvidersProvider></TenantProvider>
+      </body>
+    </html>
+  );
+  if (isMockAuthEnabled()) return document;
   return (
     <ClerkProvider
       appearance={{
         variables: {
-          colorPrimary: "#10b981",
-          colorBackground: "#0a0a0a",
-          colorText: "#fafafa",
-          colorTextSecondary: "#999999",
-          colorInputBackground: "#171717",
-          colorInputText: "#fafafa",
-          colorDanger: "#ef4444",
-          borderRadius: "8px",
+          colorPrimary: "var(--accent)",
+          colorBackground: "var(--bg-secondary)",
+          colorText: "var(--text-primary)",
+          colorTextSecondary: "var(--text-muted)",
+          colorInputBackground: "var(--bg-tertiary)",
+          colorInputText: "var(--text-primary)",
+          colorDanger: "var(--danger)",
+          borderRadius: "4px",
           fontFamily: "var(--font-sans)",
         },
         elements: {
@@ -56,18 +57,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         },
       }}
     >
-      <html lang="en">
-        <head>
-          <title>Intentionality Commerce</title>
-          <meta
-            name="description"
-            content="Intentionality optimization for AI commerce discovery"
-          />
-        </head>
-        <body>
-          <TenantProvider><AIProvidersProvider><WorkspaceDrafts>{children}</WorkspaceDrafts></AIProvidersProvider></TenantProvider>
-        </body>
-      </html>
+      {document}
     </ClerkProvider>
   );
 }

@@ -16,7 +16,7 @@ function ExperimentView() {
   const runId = params.get("run_id")?.trim();
   const experimentId = params.get("experiment_id")?.trim();
   if (runId) {
-    if (!experimentId) return <main><h1>Saved run results</h1><p role="alert">The experiment reference is missing. Open the result from its saved run.</p></main>;
+    if (!experimentId) return <main className="workspace-main"><h1>Saved run results</h1><p role="alert">The experiment reference is missing. Open the result from its saved run.</p></main>;
     return <RunExperimentResults runId={runId} experimentId={experimentId} clientId={clientId} userId={user?.id ?? null} />;
   }
   if (experimentId) return <SavedExperimentBoundary key={JSON.stringify([clientId, user?.id, experimentId])}

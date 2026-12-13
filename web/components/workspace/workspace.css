@@ -1,15 +1,4 @@
 .commerce-workspace {
-  --bg-primary: var(--workspace-canvas);
-  --bg-secondary: var(--workspace-surface);
-  --bg-tertiary: var(--workspace-rail);
-  --bg-hover: var(--workspace-accent-soft);
-  --border: var(--workspace-line);
-  --text-primary: var(--workspace-ink);
-  --text-secondary: var(--workspace-muted);
-  --text-muted: var(--workspace-muted);
-  --accent: var(--workspace-ink);
-  --accent-hover: var(--workspace-muted);
-  --accent-muted: var(--workspace-accent-soft);
   --color-text: var(--workspace-ink);
   --color-muted: var(--workspace-muted);
   --color-border: var(--workspace-line);

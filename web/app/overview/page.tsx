@@ -206,10 +206,10 @@ export default function OverviewPage() {
   const protocolScore = summary?.kpis.protocol_readiness.score;
 
   const tooltipStyle = {
-    backgroundColor: "rgba(10, 12, 16, 0.9)",
-    border: "1px solid rgba(255, 255, 255, 0.08)",
+    backgroundColor: "var(--bg-secondary)",
+    border: "1px solid rgba(var(--ink-rgb), 0.08)",
     borderRadius: 8,
-    color: "#f3f4f6",
+    color: "var(--text-primary)",
     boxShadow: "0 12px 30px rgba(0,0,0,0.45)",
   };
 
@@ -228,14 +228,6 @@ export default function OverviewPage() {
           setHistoryClosing(false);
         }}
       />
-      {isSidebarOpen && (
-        <button
-          type="button"
-          className="sidebar-overlay is-visible"
-          onClick={() => setSidebarOpen(false)}
-          aria-label="Close menu"
-        />
-      )}
       {deleteTargetId && (
         <div className="modal-overlay" role="dialog" aria-modal="true">
           <div className="modal">
@@ -294,7 +286,7 @@ export default function OverviewPage() {
             subtitle="A compact dashboard of the latest simulation, evidence, and alignment signals."
             onMenu={() => setSidebarOpen(true)}
             onBack={() => router.push("/lab")}
-            backLabel="Back to chat"
+            backLabel="Back to Lab"
           />
           <div className="overview__controls">
             <div className="overview__control">
@@ -444,19 +436,19 @@ export default function OverviewPage() {
                 {combinedExperimentSeries.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={combinedExperimentSeries}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="date" tick={{ fill: "#8f98a8" }} />
-                      <YAxis tick={{ fill: "#8f98a8" }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fill: "var(--text-muted)" }} />
+                      <YAxis tick={{ fill: "var(--text-muted)" }} />
                       <Tooltip
                         contentStyle={tooltipStyle}
-                        itemStyle={{ color: "#e2e8f0" }}
-                        labelStyle={{ color: "#94a3b8" }}
-                        cursor={{ stroke: "rgba(255,255,255,0.15)" }}
+                        itemStyle={{ color: "var(--text-primary)" }}
+                        labelStyle={{ color: "var(--text-muted)" }}
+                        cursor={{ stroke: "var(--border)" }}
                       />
                       <Line
                         type="monotone"
                         dataKey="win_rate"
-                        stroke="#1cc486"
+                        stroke="var(--accent)"
                         strokeWidth={2}
                         dot={false}
                         name="Win rate"
@@ -484,19 +476,19 @@ export default function OverviewPage() {
                 {timeseries?.series.validation_accuracy?.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={timeseries.series.validation_accuracy}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="date" tick={{ fill: "#8f98a8" }} />
-                      <YAxis tick={{ fill: "#8f98a8" }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fill: "var(--text-muted)" }} />
+                      <YAxis tick={{ fill: "var(--text-muted)" }} />
                       <Tooltip
                         contentStyle={tooltipStyle}
-                        itemStyle={{ color: "#e2e8f0" }}
-                        labelStyle={{ color: "#94a3b8" }}
-                        cursor={{ stroke: "rgba(255,255,255,0.15)" }}
+                        itemStyle={{ color: "var(--text-primary)" }}
+                        labelStyle={{ color: "var(--text-muted)" }}
+                        cursor={{ stroke: "var(--border)" }}
                       />
                       <Line
                         type="monotone"
                         dataKey="value"
-                        stroke="#1cc486"
+                        stroke="var(--accent)"
                         strokeWidth={2}
                         dot={false}
                         name="Accuracy"
@@ -516,19 +508,19 @@ export default function OverviewPage() {
                 {timeseries?.series.simulation_lift?.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={timeseries.series.simulation_lift}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="date" tick={{ fill: "#8f98a8" }} />
-                      <YAxis tick={{ fill: "#8f98a8" }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fill: "var(--text-muted)" }} />
+                      <YAxis tick={{ fill: "var(--text-muted)" }} />
                       <Tooltip
                         contentStyle={tooltipStyle}
-                        itemStyle={{ color: "#e2e8f0" }}
-                        labelStyle={{ color: "#94a3b8" }}
-                        cursor={{ stroke: "rgba(255,255,255,0.15)" }}
+                        itemStyle={{ color: "var(--text-primary)" }}
+                        labelStyle={{ color: "var(--text-muted)" }}
+                        cursor={{ stroke: "var(--border)" }}
                       />
                       <Line
                         type="monotone"
                         dataKey="value"
-                        stroke="#1cc486"
+                        stroke="var(--accent)"
                         strokeWidth={2}
                         dot={false}
                         name="Lift"
@@ -548,16 +540,16 @@ export default function OverviewPage() {
                 {timeseries?.series.belief_count?.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={timeseries.series.belief_count}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="date" tick={{ fill: "#8f98a8" }} />
-                      <YAxis tick={{ fill: "#8f98a8" }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fill: "var(--text-muted)" }} />
+                      <YAxis tick={{ fill: "var(--text-muted)" }} />
                       <Tooltip
                         contentStyle={tooltipStyle}
-                        itemStyle={{ color: "#e2e8f0" }}
-                        labelStyle={{ color: "#94a3b8" }}
-                        cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                        itemStyle={{ color: "var(--text-primary)" }}
+                        labelStyle={{ color: "var(--text-muted)" }}
+                        cursor={{ fill: "var(--bg-hover)" }}
                       />
-                      <Bar dataKey="value" fill="#1cc486" name="Beliefs" />
+                      <Bar dataKey="value" fill="var(--accent)" name="Beliefs" />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (

@@ -134,7 +134,7 @@ export function ThompsonSamplingGauge({
         }
 
         .gauge-section {
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+          border-bottom: 1px solid rgba(var(--ink-rgb), 0.1);
           padding-bottom: 1rem;
         }
 
@@ -146,7 +146,7 @@ export function ThompsonSamplingGauge({
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           margin: 0 0 0.5rem 0;
         }
 
@@ -164,13 +164,13 @@ export function ThompsonSamplingGauge({
 
         .gauge-subtext {
           font-size: 0.875rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .gauge-bar {
           margin-top: 0.5rem;
           height: 8px;
-          background: rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
           overflow: hidden;
         }
@@ -178,11 +178,7 @@ export function ThompsonSamplingGauge({
         .gauge-fill {
           height: 100%;
           transition: width 0.3s ease;
-          background: linear-gradient(
-            90deg,
-            rgba(16, 185, 129, 0.7),
-            rgba(16, 185, 129, 0.95)
-          );
+          background: var(--accent);
         }
 
         .exploration-fill {
@@ -199,8 +195,8 @@ export function ThompsonSamplingGauge({
           border-radius: 4px;
           overflow: hidden;
           margin-top: 0.5rem;
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(var(--ink-rgb), 0.04);
+          border: 1px solid var(--border);
         }
 
         .balance-exploration,
@@ -212,11 +208,11 @@ export function ThompsonSamplingGauge({
         }
 
         .balance-exploration {
-          background: rgba(16, 185, 129, 0.32);
+          background: rgba(var(--ink-rgb), 0.32);
         }
 
         .balance-exploitation {
-          background: rgba(16, 185, 129, 0.62);
+          background: var(--accent);
         }
 
         .balance-label {
@@ -238,8 +234,8 @@ export function ThompsonSamplingGauge({
         .gauge-recommendation {
           margin-top: 1.5rem;
           padding: 1rem;
-          background: rgba(255, 255, 255, 0.03);
-          border-left: 3px solid rgba(16, 185, 129, 0.65);
+          background: rgba(var(--ink-rgb), 0.03);
+          border-left: 3px solid var(--accent);
           border-radius: 4px;
           font-size: 0.875rem;
           line-height: 1.5;
@@ -252,15 +248,15 @@ export function ThompsonSamplingGauge({
         .gauge-explanation {
           margin-top: 1rem;
           padding: 1rem;
-          background: rgba(255, 255, 255, 0.05);
+          background: rgba(var(--ink-rgb), 0.05);
           border-radius: 4px;
           font-size: 0.8rem;
           line-height: 1.5;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
         }
 
         .gauge-explanation strong {
-          color: rgba(255, 255, 255, 0.9);
+          color: var(--text-primary);
         }
       `}</style>
     </div>
