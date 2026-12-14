@@ -168,8 +168,8 @@ export function buildApprovalItems(detail: InterventionDetail): ApprovalItem[] {
         detail.latestPolicyEvent?.note ||
         detail.latestFailureEvent?.note ||
         (risk === "high"
-          ? "This action has a higher side-effect profile and should be reviewed carefully."
-          : "Approve when the run context and execution goal still look correct."),
+          ? "Check what will change and who will be affected."
+          : "Check that the proposal still matches the goal of this run."),
     };
   });
 }
@@ -200,10 +200,9 @@ export function buildRetryItem(detail: InterventionDetail): RetryItem | null {
       control === "start"
         ? `${formatRunLabel(detail.run)} is ready to resume`
         : `${formatRunLabel(detail.run)} is ready for the next execution step`,
-    summary:
-      control === "start"
-        ? `${detail.approvedActions.length} approved action${detail.approvedActions.length === 1 ? "" : "s"} are queued. Resume the run when you are comfortable with the current approvals.`
-        : `${detail.approvedActions.length} approved action${detail.approvedActions.length === 1 ? "" : "s"} are queued. Step the run forward to continue execution deliberately.`,
+    summary: detail.approvedActions.length === 1
+      ? "One approved action is queued."
+      : `${detail.approvedActions.length} approved actions are queued.`,
   };
 }
 

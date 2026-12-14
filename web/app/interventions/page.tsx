@@ -1,12 +1,10 @@
 "use client";
 import { RunCreationDecision } from "../../components/workspace/RunCreationDecision";
-import type { CreationDecision } from "../../lib/workspace";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppUser } from "../../lib/auth";
 
-import { ControlPlaneBriefing } from "../../components/layout/ControlPlaneBriefing";
 import { DetailHeader } from "../../components/layout/DetailHeader";
 import { Sidebar } from "../../components/layout/Sidebar";
 import {
@@ -21,10 +19,6 @@ import {
   RetriesSection,
 } from "../../components/interventions/InterventionQueueSections";
 import { InterventionStartGuide } from "../../components/interventions/InterventionStartGuide";
-import {
-  buildInterventionBriefing,
-  buildInterventionMetrics,
-} from "../../components/interventions/interventionBriefing";
 import { formatActionLabel } from "../../components/interventions/interventionDisplay";
 import {
   buildApprovalItems,
@@ -36,7 +30,7 @@ import {
   sortByPriorityAndRisk,
 } from "../../components/interventions/interventionLogic";
 import type {
-  ApprovalItem,
+  InterventionDetail,
   CommandItem,
   EscalationItem,
   PauseItem,
@@ -55,25 +49,47 @@ import type {
   AgentRunCommandPreflight,
 } from "../../lib/types";
 
+function buildQueue(details: InterventionDetail[]) {
+  const approvals = sortByPriorityAndRisk(details.flatMap(buildApprovalItems));
+  const commands = sortByPriorityAndRisk(details.flatMap(buildCommandItems));
+  const escalations = sortByPriorityAndRisk(details.map(buildEscalationItem)
+    .filter((item): item is EscalationItem => Boolean(item)));
+  const pauses = sortByPriorityAndRisk(details.map(buildPauseItem)
+    .filter((item): item is PauseItem => Boolean(item)));
+  const retries = sortByPriorityAndRisk(details.map(buildRetryItem)
+    .filter((item): item is RetryItem => Boolean(item)));
+  const [first] = sortByPriorityAndRisk([
+    ...escalations, ...commands.filter(commandNeedsIntervention), ...approvals, ...retries, ...pauses,
+  ]);
+
+  const creationDecisions = details.flatMap((row) => row.creationDecision ?? []);
+  const commandProjectionFailures = details.filter((row) => !row.operatorCommandsAvailable).length;
+  const commandProjectionTruncations = details.filter(
+    (row) => row.operatorCommandsAvailable && !row.operatorCommandsComplete,
+  ).length;
+
+  return {
+    approvals, commands, escalations, pauses, retries, first,
+    creationDecisions, commandProjectionFailures, commandProjectionTruncations,
+  };
+}
+
 function InterventionsPageContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAppUser();
   const userId = user?.id ?? null;
   const runIdParam = searchParams.get("run_id")?.trim() || "";
+  return <InterventionQueue key={JSON.stringify([userId, runIdParam])}
+    userId={userId} runIdParam={runIdParam} />;
+}
 
-  const [loading, setLoading] = useState(false);
+function InterventionQueue({ userId, runIdParam }: { userId: string | null; runIdParam: string }) {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
-  const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
-  const [retries, setRetries] = useState<RetryItem[]>([]);
-  const [pauses, setPauses] = useState<PauseItem[]>([]);
-  const [escalations, setEscalations] = useState<EscalationItem[]>([]);
-  const [creationDecisions, setCreationDecisions] = useState<CreationDecision[]>([]);
-  const [commands, setCommands] = useState<CommandItem[]>([]);
-  const [commandProjectionFailures, setCommandProjectionFailures] = useState(0);
-  const [commandProjectionTruncations, setCommandProjectionTruncations] = useState(0);
+  const [rows, setRows] = useState<InterventionDetail[] | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingCompensatingKey, setPendingCompensatingKey] = useState<string | null>(null);
   const [compensatingPreflights, setCompensatingPreflights] = useState<
@@ -87,48 +103,9 @@ function InterventionsPageContent() {
     try {
       const detailRows = await loadInterventionDetailRows(userId, runIdParam);
 
-      setCreationDecisions(detailRows.filter((d) => !runIdParam || d.run.id === runIdParam).flatMap((d) => d.creationDecision ? [d.creationDecision] : []));
-      setCommandProjectionFailures(
-        detailRows.filter((detail) => !detail.operatorCommandsAvailable).length,
-      );
-      setCommandProjectionTruncations(
-        detailRows.filter(
-          (detail) => detail.operatorCommandsAvailable && !detail.operatorCommandsComplete,
-        ).length,
-      );
-
-      setApprovals(
-        sortByPriorityAndRisk(
-          detailRows.flatMap((detail) => buildApprovalItems(detail)),
-        ),
-      );
-      setRetries(
-        sortByPriorityAndRisk(
-          detailRows
-            .map((detail) => buildRetryItem(detail))
-            .filter((item): item is RetryItem => Boolean(item)),
-        ),
-      );
-      setPauses(
-        sortByPriorityAndRisk(
-          detailRows
-            .map((detail) => buildPauseItem(detail))
-            .filter((item): item is PauseItem => Boolean(item)),
-        ),
-      );
-      setEscalations(
-        sortByPriorityAndRisk(
-          detailRows
-            .map((detail) => buildEscalationItem(detail))
-            .filter((item): item is EscalationItem => Boolean(item)),
-        ),
-      );
-      setCommands(
-        sortByPriorityAndRisk(
-          detailRows.flatMap((detail) => buildCommandItems(detail)),
-        ),
-      );
+      setRows(detailRows.filter((row) => !runIdParam || row.run.id === runIdParam));
     } catch (err) {
+      setRows(null);
       setError(err instanceof Error ? err.message : "Unable to load interventions.");
     } finally {
       setLoading(false);
@@ -139,52 +116,10 @@ function InterventionsPageContent() {
     void loadInterventions();
   }, [loadInterventions]);
 
-  const visibleApprovals = useMemo(
-    () => (runIdParam ? approvals.filter((item) => item.run.id === runIdParam) : approvals),
-    [approvals, runIdParam],
-  );
-
-  const visibleRetries = useMemo(
-    () => (runIdParam ? retries.filter((item) => item.run.id === runIdParam) : retries),
-    [retries, runIdParam],
-  );
-
-  const visiblePauses = useMemo(
-    () => (runIdParam ? pauses.filter((item) => item.run.id === runIdParam) : pauses),
-    [pauses, runIdParam],
-  );
-
-  const visibleEscalations = useMemo(
-    () => (runIdParam ? escalations.filter((item) => item.run.id === runIdParam) : escalations),
-    [escalations, runIdParam],
-  );
-
-  const visibleCommands = useMemo(
-    () => (runIdParam ? commands.filter((item) => item.run.id === runIdParam) : commands),
-    [commands, runIdParam],
-  );
-
-  const pendingCommands = visibleCommands.filter(commandNeedsIntervention);
-
-  const briefing = useMemo(() => {
-    return buildInterventionBriefing({
-      userId,
-      runIdParam,
-      approvalsCount: visibleApprovals.length,
-      commandsCount: pendingCommands.length,
-      escalationsCount: visibleEscalations.length,
-      pausesCount: visiblePauses.length,
-      retriesCount: visibleRetries.length,
-    });
-  }, [
-    runIdParam,
-    userId,
-    visibleApprovals.length,
-    pendingCommands.length,
-    visibleEscalations.length,
-    visiblePauses.length,
-    visibleRetries.length,
-  ]);
+  const {
+    approvals, commands, escalations, pauses, retries, first,
+    creationDecisions, commandProjectionFailures, commandProjectionTruncations,
+  } = useMemo(() => buildQueue(rows ?? []), [rows]);
 
   const handleDecision = useCallback(
     async (actionId: string, decision: "approve" | "reject") => {
@@ -196,8 +131,8 @@ function InterventionsPageContent() {
         await decideAgentAction(actionId, { decision }, userId);
         setStatusMessage(
           decision === "approve"
-            ? "Action approved. The queue has been refreshed."
-            : "Action rejected. The queue has been refreshed.",
+            ? "Action approved."
+            : "Action rejected.",
         );
         await loadInterventions();
       } catch (err) {
@@ -220,12 +155,12 @@ function InterventionsPageContent() {
         setStatusMessage(
           response.message ||
             (action === "pause"
-              ? "Run paused and the queue has been refreshed."
+              ? "Run paused."
               : action === "cancel"
-                ? "Run canceled and the queue has been refreshed."
+                ? "Run canceled."
                 : action === "start"
-                  ? "Run resumed and the queue has been refreshed."
-                  : "Run stepped forward and the queue has been refreshed."),
+                  ? "Run resumed."
+                  : "Run stepped forward."),
         );
         await loadInterventions();
       } catch (err) {
@@ -291,9 +226,35 @@ function InterventionsPageContent() {
     router.push(buildRunsHref({ runId }));
   }
 
-  function openRuns() {
-    router.push(buildRunsHref({ runId: runIdParam || null }));
-  }
+  const groups = [
+    {
+      id: "escalation", title: "Escalations", items: escalations,
+      content: <EscalationsSection items={escalations} onOpenRun={openRun} />,
+    },
+    {
+      id: "command", title: "Commands and recovery", items: commands,
+      content: <CommandWorkSection items={commands} busyKey={busyKey}
+        pendingCompensatingKey={pendingCompensatingKey}
+        compensatingPreflights={compensatingPreflights}
+        onCreateCompensatingAction={handleCompensatingAction} onOpenRun={openRun} />,
+    },
+    {
+      id: "approval", title: "Approvals", items: approvals,
+      content: <ApprovalsSection items={approvals} busyKey={busyKey}
+        onDecision={handleDecision} onOpenRun={openRun} />,
+    },
+    {
+      id: "retry", title: "Retries and resumes", items: retries,
+      content: <RetriesSection items={retries} busyKey={busyKey}
+        onRunControl={handleRunControl} onOpenRun={openRun} />,
+    },
+    {
+      id: "pause", title: "Pauses", items: pauses,
+      content: <PausesSection items={pauses} busyKey={busyKey}
+        onRunControl={handleRunControl} onOpenRun={openRun} />,
+    },
+  ].filter((group) => group.items.length)
+    .sort((a, b) => Number(b.id === first?.kind) - Number(a.id === first?.kind));
 
   return (
     <div className="app">
@@ -310,121 +271,65 @@ function InterventionsPageContent() {
       />
 
       <main className="main main--detail">
-        <div className="detail">
+        <div className="detail review-page">
           <DetailHeader
             title="Interventions"
-            subtitle="Decision queue for approvals, retries, pauses, and manual escalation."
+            subtitle={runIdParam ? "Showing items for the selected run." : "Review decisions and recovery options for recent runs."}
             onMenu={() => setSidebarOpen(true)}
             onBack={() => router.push(buildRunsHref({ runId: runIdParam || null }))}
             backLabel={runIdParam ? "Back to selected run" : "Open runs"}
             actions={
-              <button
-                type="button"
-                className="button button--ghost"
-                onClick={() => loadInterventions()}
-                disabled={loading}
-              >
-                {loading ? "Refreshing..." : "Refresh"}
-              </button>
+              <>
+                {runIdParam && (
+                  <button type="button" className="button button--ghost"
+                    onClick={() => router.push("/interventions")}>Show all runs</button>
+                )}
+                <button type="button" className="button button--ghost"
+                  onClick={() => void loadInterventions()} disabled={!userId || loading || !!busyKey}>
+                  {loading && userId ? "Refreshing…" : "Refresh"}
+                </button>
+              </>
             }
           />
 
-          <ControlPlaneBriefing
-            label="Decision"
-            title="Intervention briefing"
-            subtitle="Start with the top card. Counts are only there to size the queue."
-            summary={briefing}
-            metrics={buildInterventionMetrics({
-              approvalsCount: approvals.length,
-              commandsCount: commands.filter(commandNeedsIntervention).length,
-              escalationsCount: escalations.length,
-              pausesCount: pauses.length,
-              retriesCount: retries.length,
-            })}
-            status={statusMessage}
-            error={error}
-          />
-
-          {runIdParam ? (
-            <section className="panel__notice panel__notice--info">
-              <strong>Run-scoped view:</strong> showing intervention items for the selected run.
-              <div className="panel__actions">
-                <button
-                  type="button"
-                  className="panel__action panel__action--ghost"
-                  onClick={() => router.push(buildRunsHref({ runId: runIdParam }))}
-                >
-                  Return to run
-                </button>
-                <button
-                  type="button"
-                  className="panel__action panel__action--ghost"
-                  onClick={() => router.push("/interventions")}
-                >
-                  Clear run scope
-                </button>
-              </div>
-            </section>
-          ) : null}
-
-          {creationDecisions.map((decision) => <RunCreationDecision key={decision.receipt.run_id} proposal={decision.proposal} receipt={decision.receipt} busy={false} onConfirm={() => {}} />)}
-
-          <section className="control-grid control-grid--compact control-grid--full">
-            {commandProjectionFailures ? (
-              <div className="panel__notice panel__notice--warning control-grid__full">
-                Durable operator command history is unavailable for{" "}
-                {commandProjectionFailures} run{commandProjectionFailures === 1 ? "" : "s"}.
-                Proposal and receipt counts may be incomplete until the projection reloads.
-              </div>
-            ) : null}
-            {commandProjectionTruncations ? (
-              <div className="panel__notice panel__notice--warning control-grid__full">
-                Showing only the newest durable operator commands for{" "}
-                {commandProjectionTruncations} run
-                {commandProjectionTruncations === 1 ? "" : "s"}. Older proposal and receipt
-                evidence remains available by opening each run&apos;s paginated command history.
-              </div>
-            ) : null}
-            <InterventionStartGuide
-              escalations={visibleEscalations}
-              commands={pendingCommands}
-              approvals={visibleApprovals}
-              retries={visibleRetries}
-              pauses={visiblePauses}
-              busyKey={busyKey}
-              onApprove={(actionId) => void handleDecision(actionId, "approve")}
-              onOpenRun={openRun}
-              onControlRun={(runId, action) => void handleRunControl(runId, action)}
-              onOpenRuns={openRuns}
-            />
-            <EscalationsSection items={visibleEscalations} onOpenRun={openRun} />
-            <CommandWorkSection
-              items={visibleCommands}
-              busyKey={busyKey}
-              pendingCompensatingKey={pendingCompensatingKey}
-              compensatingPreflights={compensatingPreflights}
-              onCreateCompensatingAction={handleCompensatingAction}
-              onOpenRun={openRun}
-            />
-            <ApprovalsSection
-              items={visibleApprovals}
-              busyKey={busyKey}
-              onDecision={handleDecision}
-              onOpenRun={openRun}
-            />
-            <RetriesSection
-              items={visibleRetries}
-              busyKey={busyKey}
-              onRunControl={handleRunControl}
-              onOpenRun={openRun}
-            />
-            <PausesSection
-              items={visiblePauses}
-              busyKey={busyKey}
-              onRunControl={handleRunControl}
-              onOpenRun={openRun}
-            />
-          </section>
+          {statusMessage && <p role="status" className="panel__notice panel__notice--info">{statusMessage}</p>}
+          {error && <p role="alert" className="panel__notice panel__notice--error">{error}</p>}
+          {!userId ? <p>Sign in to review interventions.</p> : loading ? (
+            <p role="status" className="panel__muted">Checking recent runs…</p>
+          ) : rows && (
+            <>
+              {commandProjectionFailures ? (
+                <div role="status" className="panel__notice panel__notice--warning">
+                  Durable operator command history is unavailable for{" "}
+                  {commandProjectionFailures} run{commandProjectionFailures === 1 ? "" : "s"}.
+                  Proposal and receipt counts may be incomplete until the projection reloads.
+                </div>
+              ) : null}
+              {commandProjectionTruncations ? (
+                <div role="status" className="panel__notice panel__notice--warning">
+                  Showing only the newest durable operator commands for{" "}
+                  {commandProjectionTruncations} run
+                  {commandProjectionTruncations === 1 ? "" : "s"}. Older proposal and receipt
+                  evidence remains available by opening each run&apos;s paginated command history.
+                </div>
+              ) : null}
+              <InterventionStartGuide first={first}
+                incomplete={Boolean(commandProjectionFailures || commandProjectionTruncations)}
+                sections={groups.map(({ id, title, items }) => [`${title} (${items.length})`, id])}
+              />
+              {creationDecisions.map((decision) => (
+                <RunCreationDecision key={decision.receipt.run_id} proposal={decision.proposal}
+                  receipt={decision.receipt} busy={false} onConfirm={() => {}} />
+              ))}
+              {groups.map(({ id, title, items, content }) => (
+                <section key={id} id={id} tabIndex={-1} className="review-section"
+                  aria-labelledby={`${id}-title`}>
+                  <h3 id={`${id}-title`}>{title} <span>{items.length}</span></h3>
+                  {content}
+                </section>
+              ))}
+            </>
+          )}
         </div>
       </main>
     </div>

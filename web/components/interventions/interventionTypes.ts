@@ -86,3 +86,5 @@ export type CommandItem = {
   compensatingActions?: AgentCompensatingAction[];
   operatorCommandRecord?: OperatorCommandRecord;
 };
+
+export type InterventionItem = ApprovalItem | RetryItem | PauseItem | EscalationItem | CommandItem;

@@ -191,3 +191,58 @@
   .agent-workspace .control-section__header { gap: 8px; }
   .agent-workspace :is(.panel__meta, .panel__row, .panel__actions) { flex-wrap: wrap; min-width: 0; }
 }
+
+/* Review queues and evidence use the same next-step navigation as Runs. */
+.review-page { overflow-wrap: anywhere; line-height: 1.5; }
+.review-page .next-step__context { flex-wrap: wrap; }
+.review-section { min-width: 0; }
+.review-section > h3 {
+  font-size: 18px; letter-spacing: -.025em; padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.review-section > h3 span { margin-left: 6px; color: var(--text-secondary); font-size: 14px; font-weight: 500; }
+.review-section > p { color: var(--text-secondary); margin-top: 12px; font-size: 14px; }
+.review-section h4 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
+.review-page .intervention-item { padding-block: 16px; }
+.review-page .intervention-item:focus { outline: 2px solid var(--accent); outline-offset: 4px; }
+.review-page .intervention-meta { margin-block: 8px 12px; }
+.review-page .intervention-item :is(.panel__muted, .list__meta, .panel__notice) { font-size: 14px; }
+.review-page .intervention-item .panel__muted { color: var(--text-primary); margin-bottom: 6px; }
+.review-page .workspace-disclosure { border: 0; margin-top: 4px; }
+.review-page .workspace-disclosure summary { width: fit-content; padding-block: 10px; font-size: 13px; }
+.review-page .workspace-disclosure .panel__meta-strip { margin: 0; padding-bottom: 0; }
+.review-page .intervention-item .panel__notice { margin-bottom: 12px; }
+.review-page .intervention-item .detail__actions { margin-top: 14px; }
+.app .review-page .intervention-cancel { color: var(--danger); }
+.insight-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 5%; }
+.insight-columns dl { margin: 0; font-size: 14px; }
+.insight-columns dt, .insight-follow-up p, .insight-signals span { color: var(--text-secondary); }
+.insight-columns dd { margin: 0; }
+.insight-changes > div { padding-top: 14px; }
+.insight-changes dt { font-size: 13px; margin-bottom: 3px; }
+.insight-changes dd { font-size: 15px; }
+.insight-changes button, .insight-signals strong { text-decoration: underline; text-underline-offset: 3px; }
+.insight-changes button { text-align: left; font-weight: 600; padding-block: 6px; }
+.review-section small { display: block; font-size: 13px; color: var(--text-secondary); }
+.insight-metrics > div, .insight-follow-up {
+  display: flex; justify-content: space-between; gap: 8px 16px; align-items: baseline;
+  padding-block: 7px; border-bottom: 1px solid var(--border);
+}
+.insight-metrics dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.insight-signals { margin-top: 14px; }
+.insight-signals h4 { font-size: 13px; color: var(--text-secondary); }
+.insight-signals button {
+  display: grid; gap: 4px; padding: 12px 0; width: 100%; font-size: 14px; line-height: 1.5;
+  text-align: left; overflow-wrap: anywhere;
+}
+.insight-signals button + button { border-top: 1px solid var(--border); }
+.insight-signals button:hover strong, .insight-changes button:hover { text-decoration-thickness: 2px; }
+.insight-follow-up { align-items: center; padding-block: 16px; flex-wrap: wrap; }
+.insight-follow-up p { font-size: 14px; margin-top: 4px; }
+@media (max-width: 980px) {
+  .insight-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+  .review-page .intervention-item .detail__actions button { flex: 1 1 auto; }
+  .insight-changes button { min-height: 44px; }
+}
