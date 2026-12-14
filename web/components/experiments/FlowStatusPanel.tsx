@@ -7,22 +7,17 @@ export type FlowStep = {
   done: boolean;
 };
 
-export type LabLoopStep = {
-  label: string;
-  status: string;
-  tone: string;
-};
-
 export type NextFlowActionView = {
   label: string;
   helper: string;
+  title?: string;
+  action?: string;
 };
 
 type FlowStatusPanelProps = {
   labMode: "lab" | "manual";
   currentFlowStep: number;
   activeFlowSteps: FlowStep[];
-  labLoopSteps: LabLoopStep[];
   lastRun: ExperimentRun | null;
   variantLabelById?: Map<string, string>;
   latestBelief: BrandBelief | null;
@@ -39,7 +34,6 @@ export function FlowStatusPanel({
   labMode,
   currentFlowStep,
   activeFlowSteps,
-  labLoopSteps,
   lastRun,
   variantLabelById,
   latestBelief,
@@ -57,15 +51,35 @@ export function FlowStatusPanel({
 
   return (
     <>
-      <div className="flow-rail">
-        <div className="flow-rail__header">
-          <h4>{labMode === "lab" ? "Lab Flow" : "Experiment Flow"}</h4>
-          <span className="panel__muted">Current step: {currentFlowStep} / 8</span>
+      <section className="next-step__content">
+        <div className="next-step__copy">
+          <div className="next-step__context">Next step</div>
+          <h3>{nextFlowAction.title ?? nextFlowAction.label}</h3>
+          <p>{nextFlowAction.helper}</p>
         </div>
+        <div className="next-step__actions">
+          <button type="button" className="button button--primary" onClick={onRunNextFlowAction}>
+            {nextFlowAction.label}
+          </button>
+        </div>
+      </section>
+      {showValidationCheckpoint && (
+        <div className="panel__notice panel__notice--warning lab-checkpoint">
+          <strong>Validation pending.</strong> These runs have no recorded validation evidence yet.
+          {nextFlowAction.action !== "validation" && (
+            <button type="button" className="button button--ghost" onClick={onOpenValidation}>Open validation</button>
+          )}
+        </div>
+      )}
+      <details className="workspace-disclosure">
+        <summary>
+          {labMode === "lab" ? "Lab progress" : "Experiment progress"} · {activeFlowSteps.filter(step => step.done).length} of {activeFlowSteps.length} steps done
+        </summary>
         <div className="flow-rail__steps">
           {activeFlowSteps.map((step) => (
             <div
               key={step.id}
+              aria-current={!step.done && step.id === currentFlowStep ? "step" : undefined}
               className={`flow-rail__step ${
                 step.done ? "is-done" : step.id === currentFlowStep ? "is-current" : ""
               }`}
@@ -78,103 +92,54 @@ export function FlowStatusPanel({
             </div>
           ))}
         </div>
-      </div>
-      <div className="lab-loop__steps">
-        {labLoopSteps.map((step) => (
-          <div key={step.label} className="lab-loop__step">
-            <span className={`lab-loop__status lab-loop__status--${step.tone}`}>
-              {step.status}
-            </span>
-            <span className="lab-loop__label">{step.label}</span>
+        <div className="lab-loop__summary">
+          <div className="lab-loop__summary-card">
+            <div className="lab-loop__summary-title">Last run</div>
+            <div className="lab-loop__summary-value">
+              {lastRun?.created_at
+                ? new Date(lastRun.created_at).toLocaleString()
+                : "No runs yet"}
+            </div>
+            <div className="lab-loop__summary-meta">
+              {lastRunVariantLabel ? `Variant: ${lastRunVariantLabel}` : "Run a variant to start"}
+            </div>
           </div>
-        ))}
-      </div>
-      <div className="lab-loop__summary">
-        <div className="lab-loop__summary-card">
-          <div className="lab-loop__summary-title">Last run</div>
-          <div className="lab-loop__summary-value">
-            {lastRun?.created_at
-              ? new Date(lastRun.created_at).toLocaleString()
-              : "No runs yet"}
-          </div>
-          <div className="lab-loop__summary-meta">
-            {lastRunVariantLabel ? `Variant: ${lastRunVariantLabel}` : "Run a variant to start"}
-          </div>
-        </div>
-        <div className="lab-loop__summary-card">
-          <div className="lab-loop__summary-title">Last belief</div>
-          <div className="lab-loop__summary-value">
-            {latestBelief?.created_at
-              ? new Date(latestBelief.created_at).toLocaleString()
-              : "No beliefs yet"}
-          </div>
-          <button
-            type="button"
-            className="lab-loop__summary-meta lab-loop__summary-link"
-            onClick={onOpenBeliefsTimeline}
-            disabled={!latestBelief}
-          >
-            {latestBeliefSummary}
-          </button>
-          <div className="lab-loop__summary-actions">
+          <div className="lab-loop__summary-card">
+            <div className="lab-loop__summary-title">Last belief</div>
+            <div className="lab-loop__summary-value">
+              {latestBelief?.created_at
+                ? new Date(latestBelief.created_at).toLocaleString()
+                : "No beliefs yet"}
+            </div>
             <button
               type="button"
-              className="panel__action panel__action--ghost"
+              className="lab-loop__summary-meta lab-loop__summary-link"
               onClick={onOpenBeliefsTimeline}
               disabled={!latestBelief}
             >
-              View timeline
+              {latestBeliefSummary}
             </button>
-            <button
-              type="button"
-              className="panel__action panel__action--ghost"
-              onClick={onUseLatestBelief}
-              disabled={!latestBelief}
-            >
-              Use latest belief
-            </button>
+            <div className="lab-loop__summary-actions">
+              <button
+                type="button"
+                className="panel__action panel__action--ghost"
+                onClick={onOpenBeliefsTimeline}
+                disabled={!latestBelief}
+              >
+                View timeline
+              </button>
+              <button
+                type="button"
+                className="panel__action panel__action--ghost"
+                onClick={onUseLatestBelief}
+                disabled={!latestBelief}
+              >
+                Use latest belief
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-      <section className="panel__notice panel__notice--info flow-next-action">
-        <strong>Next recommended action:</strong> {nextFlowAction.label}
-        <p className="panel__muted">{nextFlowAction.helper}</p>
-        <div className="panel__actions panel__actions--priority">
-          <button
-            type="button"
-            className="panel__action panel__action--prominent"
-            onClick={onRunNextFlowAction}
-          >
-            {nextFlowAction.label}
-          </button>
-          <button
-            type="button"
-            className="panel__action panel__action--ghost"
-            onClick={onOpenValidation}
-          >
-            Open Validation
-          </button>
-        </div>
-      </section>
-      {showValidationCheckpoint ? (
-        <section className="panel__notice panel__notice--warning lab-checkpoint">
-          <strong>Validation checkpoint (Step 7):</strong> Runs exist, but no
-          validation evidence is logged yet.
-          <p className="panel__muted">
-            Complete synthetic and/or observed validation before trusting automated
-            iteration decisions.
-          </p>
-          <div className="panel__actions panel__actions--priority">
-            <button
-              type="button"
-              className="panel__action panel__action--prominent"
-              onClick={onOpenValidation}
-            >
-              Go to Validation (Step 7)
-            </button>
-          </div>
-        </section>
-      ) : null}
+      </details>
     </>
   );
 }

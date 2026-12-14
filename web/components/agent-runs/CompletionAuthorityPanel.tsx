@@ -124,7 +124,7 @@ export function CompletionAuthorityPanel({
   }
 
   return (
-    <section className="completion-authority control-section" aria-labelledby="completion-title">
+    <section id="run-outcome" tabIndex={-1} className="completion-authority control-section" aria-labelledby="completion-title">
       <div className="control-section__header">
         <div>
           <span className="control-section__eyebrow">Completion authority</span>
@@ -143,29 +143,6 @@ export function CompletionAuthorityPanel({
         >
           {loading ? "Refreshing" : "Refresh completion"}
         </button>
-      </div>
-
-      <div className="completion-overview" aria-label="Completion operations summary">
-        <div><strong>{overview.governed}</strong><span>Governed</span></div>
-        <div><strong>{overview.legacy}</strong><span>Legacy</span></div>
-        <div><strong>{overview.current}</strong><span>Current</span></div>
-        <div><strong>{overview.stale}</strong><span>Stale</span></div>
-        <div><strong>{overview.repairEligible}</strong><span>Repair ready</span></div>
-        <div><strong>{overview.totalCursorLag}</strong><span>Cursor lag</span></div>
-        <div><strong>{overview.incompleteRuns}</strong><span>Incomplete</span></div>
-      </div>
-      <p className="completion-overview__coverage">
-        Verified {overview.verified} of {overview.total} loaded runs
-        {overview.unavailable ? ` · ${overview.unavailable} unavailable` : ""}.
-      </p>
-      <div className="completion-blocker-metrics" aria-label="Incomplete runs by blocker category">
-        <span>Declared blockers <strong>{overview.blockerCategories.declaredBlockers}</strong></span>
-        <span>Missing requirements <strong>{overview.blockerCategories.missingRequirements}</strong></span>
-        <span>Missing results <strong>{overview.blockerCategories.missingResults}</strong></span>
-        <span>Partial results <strong>{overview.blockerCategories.partialResults}</strong></span>
-        <span>Failed tasks <strong>{overview.blockerCategories.failedTasks}</strong></span>
-        <span>Canceled tasks <strong>{overview.blockerCategories.canceledTasks}</strong></span>
-        <span>Receipt blockers <strong>{overview.blockerCategories.receiptBlockers}</strong></span>
       </div>
 
       {loading && !completion ? (
@@ -306,6 +283,31 @@ export function CompletionAuthorityPanel({
           {repairNotice.text}
         </div>
       ) : null}
+      <details className="workspace-disclosure">
+        <summary>Completion across loaded runs</summary>
+        <div className="completion-overview" aria-label="Completion operations summary">
+          <div><strong>{overview.governed}</strong><span>Governed</span></div>
+          <div><strong>{overview.legacy}</strong><span>Legacy</span></div>
+          <div><strong>{overview.current}</strong><span>Current</span></div>
+          <div><strong>{overview.stale}</strong><span>Stale</span></div>
+          <div><strong>{overview.repairEligible}</strong><span>Repair ready</span></div>
+          <div><strong>{overview.totalCursorLag}</strong><span>Cursor lag</span></div>
+          <div><strong>{overview.incompleteRuns}</strong><span>Incomplete</span></div>
+        </div>
+        <p className="completion-overview__coverage">
+          Verified {overview.verified} of {overview.total} loaded runs
+          {overview.unavailable ? ` · ${overview.unavailable} unavailable` : ""}.
+        </p>
+        <div className="completion-blocker-metrics" aria-label="Incomplete runs by blocker category">
+          <span>Declared blockers <strong>{overview.blockerCategories.declaredBlockers}</strong></span>
+          <span>Missing requirements <strong>{overview.blockerCategories.missingRequirements}</strong></span>
+          <span>Missing results <strong>{overview.blockerCategories.missingResults}</strong></span>
+          <span>Partial results <strong>{overview.blockerCategories.partialResults}</strong></span>
+          <span>Failed tasks <strong>{overview.blockerCategories.failedTasks}</strong></span>
+          <span>Canceled tasks <strong>{overview.blockerCategories.canceledTasks}</strong></span>
+          <span>Receipt blockers <strong>{overview.blockerCategories.receiptBlockers}</strong></span>
+        </div>
+      </details>
     </section>
   );
 }

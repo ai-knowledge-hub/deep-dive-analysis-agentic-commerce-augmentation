@@ -2,10 +2,10 @@ import { render, screen } from "@testing-library/react";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { LabLoopPanel } from "./LabLoopPanel";
+import { LabLoopPanel, nextExperimentStep } from "./LabLoopPanel";
 
 describe("LabLoopPanel", () => {
-  it("uses test idea wording in lab automation copy", () => {
+  it("shows guidance before optional settings and offers only working controls", () => {
     render(
       <LabLoopPanel
         labMode="lab"
@@ -15,11 +15,10 @@ describe("LabLoopPanel", () => {
         runCount={0}
         metricCount={0}
         beliefCount={0}
-        labAutoRunEnabled={false}
         showManualControls={false}
         currentFlowStep={1}
         activeFlowSteps={[]}
-        labLoopSteps={[]}
+        onSetup={vi.fn()} onVariants={vi.fn()} onMetrics={vi.fn()} onHistory={vi.fn()}
         lastRun={null}
         variantLabelById={new Map()}
         latestBelief={null}
@@ -29,7 +28,6 @@ describe("LabLoopPanel", () => {
           helper: "Run the baseline or control variant.",
         }}
         showValidationCheckpoint={false}
-        onLabAutoRunEnabledChange={vi.fn()}
         onShowManualControlsChange={vi.fn()}
         onSwitchToManual={vi.fn()}
         onOpenBeliefsTimeline={vi.fn()}
@@ -39,9 +37,26 @@ describe("LabLoopPanel", () => {
       />,
     );
 
-    expect(screen.getByText(/baseline\/test-idea variants/i)).toBeInTheDocument();
-    expect(screen.getByText(/Auto-run baseline \+ test idea/i)).toBeInTheDocument();
-    expect(screen.queryByText(/baseline\/hypothesis/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/baseline \+ hypothesis/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save evidence set" })).toBeVisible();
+    expect(screen.getByText(/Lab settings/)).toBeVisible();
+    expect(screen.queryByText(/Auto-run/)).not.toBeInTheDocument();
+    expect(screen.getByText("Show manual controls")).not.toBeVisible();
+  });
+});
+
+describe("experiment guidance", () => {
+  const ready = { selected: true, hasProduct: true, batteryReady: true, variantsReady: true,
+    runComplete: false, hasValidationSignals: false, running: false };
+
+  it.each([
+    [{ selected: false, hasProduct: false, batteryReady: false }, "history"],
+    [{ batteryReady: false }, "setup"],
+    [{ variantsReady: false }, "variants"],
+    [{}, "settings"],
+    [{ runComplete: true }, "validation"],
+    [{ runComplete: true, hasValidationSignals: true }, "metrics"],
+    [{ running: true, runComplete: true }, "settings"],
+  ] as const)("directs %o to %s", (context, expected) => {
+    expect(nextExperimentStep({ ...ready, ...context }).action).toBe(expected);
   });
 });

@@ -27,17 +27,11 @@ export function RunSelectionRail({
   onSelectRun,
 }: RunSelectionRailProps) {
   return (
-    <div className="control-surface control-surface--flat">
+    <div id="run-list" tabIndex={-1} className="control-surface control-surface--flat">
       <section className="control-section">
         <div className="control-section__header">
-          <div>
-            <span className="control-section__eyebrow">Runs</span>
-            <h3 className="control-section__title">Run selection</h3>
-            <div className="control-section__summary">
-              Ordered by operator attention, not creation time.
-            </div>
-          </div>
-          <span className="control-chip control-chip--accent">Attention first</span>
+          <h3 className="control-section__title">Runs ({runCounters.total})</h3>
+          <span className="panel__muted">Needs attention first</span>
         </div>
         <div className="control-data-list">
           {runs.map((run) => {
@@ -46,6 +40,7 @@ export function RunSelectionRail({
             return (
               <button
                 key={run.id}
+                aria-current={active ? "true" : undefined}
                 type="button"
                 className={`control-data-row ${active ? "is-active" : ""}`}
                 onClick={() => onSelectRun(run.id)}
@@ -72,13 +67,8 @@ export function RunSelectionRail({
         </div>
       </section>
 
-      <section className="control-section">
-        <div className="control-section__header">
-          <div>
-            <span className="control-section__eyebrow">Summary</span>
-            <h4 className="control-section__title">Run stats</h4>
-          </div>
-        </div>
+      <details className="workspace-disclosure">
+        <summary>Summary of loaded runs</summary>
         <div className="control-stat-strip">
           <div className="control-stat">
             <span className="control-stat__value">{runCounters.total}</span>
@@ -105,7 +95,7 @@ export function RunSelectionRail({
             <span className="control-stat__label">Failed</span>
           </div>
         </div>
-      </section>
+      </details>
     </div>
   );
 }

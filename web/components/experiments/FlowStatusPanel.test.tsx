@@ -14,7 +14,6 @@ describe("FlowStatusPanel", () => {
           { id: 6, label: "Experiment run completed", done: false },
           { id: 7, label: "Validation completed", done: false },
         ]}
-        labLoopSteps={[]}
         lastRun={null}
         latestBelief={null}
         latestBeliefSummary="No beliefs yet"
@@ -40,7 +39,6 @@ describe("FlowStatusPanel", () => {
         labMode="manual"
         currentFlowStep={6}
         activeFlowSteps={[]}
-        labLoopSteps={[]}
         lastRun={{
           id: "run-1",
           experiment_id: "exp-1",
@@ -73,7 +71,6 @@ describe("FlowStatusPanel", () => {
         labMode="manual"
         currentFlowStep={6}
         activeFlowSteps={[]}
-        labLoopSteps={[]}
         lastRun={{
           id: "run-1",
           experiment_id: "exp-1",

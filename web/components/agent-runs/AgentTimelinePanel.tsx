@@ -87,7 +87,7 @@ export function AgentTimelinePanel({
   onCopyEventLink,
 }: Props) {
   return (
-    <section className="agent-timeline control-section">
+    <section id="run-timeline" tabIndex={-1} className="agent-timeline control-section">
       <div className="control-section__header">
         <div>
           <span className="control-section__eyebrow">Timeline</span>

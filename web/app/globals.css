@@ -2077,28 +2077,6 @@ button.control-list__row:hover {
   margin-bottom: 8px;
 }
 
-.variant-flow {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 8px 0 12px;
-}
-
-.variant-flow__step {
-  font-size: 12px;
-  color: var(--text-muted);
-  border: 1px solid rgba(var(--ink-rgb), 0.1);
-  background: rgba(var(--ink-rgb), 0.02);
-  border-radius: 999px;
-  padding: 3px 8px;
-}
-
-.variant-flow__step.is-active {
-  color: var(--accent);
-  border-color: rgba(var(--ink-rgb), 0.35);
-  background: rgba(var(--ink-rgb), 0.1);
-}
-
 .panel__list {
   padding-left: 14px;
   list-style: disc;
@@ -4436,85 +4414,6 @@ input[type="checkbox"]:focus-visible {
   gap: 6px;
   font-size: 12px;
   color: var(--accent);
-}
-
-.lab-loop {
-  border: 1px solid var(--border);
-}
-
-.lab-loop__badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.lab-loop__hint {
-  font-size: 13px;
-  color: var(--text-muted);
-  margin-bottom: 12px;
-}
-
-.lab-loop__meta {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
-}
-
-.lab-contract {
-  margin-bottom: 12px;
-}
-
-.lab-checkpoint {
-  margin-top: 12px;
-}
-
-.lab-loop__steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
-}
-
-.lab-loop__step {
-  background: rgba(var(--ink-rgb), 0.03);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.lab-loop__status {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 999px;
-  align-self: flex-start;
-  letter-spacing: 0.02em;
-}
-
-.lab-loop__status--ready {
-  background: rgba(var(--ink-rgb), 0.15);
-  color: var(--accent);
-  border: 1px solid rgba(var(--ink-rgb), 0.3);
-}
-
-.lab-loop__status--pending {
-  background: rgba(var(--ink-rgb), 0.06);
-  color: var(--text-muted);
-  border: 1px solid rgba(var(--ink-rgb), 0.12);
-}
-
-.lab-loop__status--active {
-  background: rgba(59, 130, 246, 0.15);
-  color: var(--info);
-  border: 1px solid rgba(59, 130, 246, 0.35);
-}
-
-.lab-loop__label {
-  font-size: 13px;
-  color: var(--text-primary);
 }
 
 .lab-loop__summary {

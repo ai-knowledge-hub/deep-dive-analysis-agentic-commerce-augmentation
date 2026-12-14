@@ -38,6 +38,7 @@ export const ExperimentSetupFlowPanel = forwardRef<HTMLElement, Props>(
           <button
             type="button"
             className="panel__action panel__action--ghost"
+            aria-expanded={!collapsed}
             onClick={() => onCollapsedChange(!collapsed)}
           >
             {collapsed ? "Expand setup" : "Collapse setup"}
@@ -54,17 +55,7 @@ export const ExperimentSetupFlowPanel = forwardRef<HTMLElement, Props>(
           Test ideas: {hypothesesReady ? "ready" : "pending"}
         </span>
       </div>
-      <p className="panel__subheading">Setup phase · Step 1</p>
-      <p className="panel__muted">
-        {labMode === "lab"
-          ? "Prepare battery and queries first. Experiment context is initialized once and then stays in the background."
-          : "Prepare battery and queries first. Experiment context auto-initializes when Step 4 starts."}
-      </p>
-      {collapsed ? (
-        <p className="panel__empty">
-          Setup is collapsed. Expand to edit battery and query controls.
-        </p>
-      ) : hasProduct ? (
+      {collapsed ? null : hasProduct ? (
         children
       ) : (
         <p className="panel__empty">Select a product to create a battery.</p>

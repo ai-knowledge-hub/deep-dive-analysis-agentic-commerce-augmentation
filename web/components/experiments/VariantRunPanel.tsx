@@ -28,6 +28,7 @@ type ExperimentGapSummary = {
 };
 
 type Props = {
+  headingRef: React.Ref<HTMLHeadingElement>;
   labMode: "lab" | "manual";
   showManualControls: boolean;
   variants: ExperimentVariant[];
@@ -63,6 +64,7 @@ type Props = {
 };
 
 export function VariantRunPanel({
+  headingRef,
   labMode,
   showManualControls,
   variants,
@@ -98,7 +100,7 @@ export function VariantRunPanel({
 }: Props) {
   return (
     <>
-      <p className="panel__subheading">Step 5 · Run experiment across battery queries</p>
+      <h4 ref={headingRef} tabIndex={-1} className="panel__subheading">Run settings and variants</h4>
       <p className="panel__step-helper">
         Retrieval-backed runs use the active evidence set to keep variant comparisons fair.
       </p>
@@ -113,7 +115,7 @@ export function VariantRunPanel({
       {variants.length === 0 ? (
         <p className="panel__empty">Add variants to run experiments.</p>
       ) : (
-        <ul className="panel__list">
+        <ul className="variant-test-list">
           {variants.map((variant) => {
             const resolvedDescription = resolveVariantDescription(variant);
             const hypothesisId = variant.hypothesis_id ?? null;

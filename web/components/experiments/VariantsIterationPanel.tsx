@@ -44,22 +44,9 @@ export const VariantsIterationPanel = forwardRef<HTMLElement, Props>(
             </button>
           </div>
         </div>
-        <p className="panel__muted">
-          Variants are copy candidates tested against the same query battery.
-        </p>
-        <p className="panel__subheading">Step 4 · Create variants</p>
         <p className="panel__step-helper">
-          {labMode === "lab"
-            ? "Automation-first: generate candidate copy, then create and run quickly."
-            : "Choose a source, shape candidate copy, then add the variant."}
+          Compare versions of your copy using the same test questions.
         </p>
-        <div className="variant-flow">
-          <span className="variant-flow__step is-active">1. Define</span>
-          <span className="variant-flow__step is-active">2. Create</span>
-          <span className={`variant-flow__step ${variantCount > 0 ? "is-active" : ""}`}>
-            3. Run
-          </span>
-        </div>
         {children}
       </section>
     );
