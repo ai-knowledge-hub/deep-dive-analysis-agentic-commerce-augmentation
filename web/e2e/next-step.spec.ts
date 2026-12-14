@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function mockWorkspace(page: Page) {
+async function mockWorkspace(page: Page, savedEvidence?: { synthetic_jobs_completed?: number }) {
   const writes: string[] = [];
   const client = "diagnostic-tv-demo";
   const experiment = { id: "target", client_id: client, product_id: "shoe", name: "Trail shoe comparison", battery_id: "trail" };
@@ -31,6 +31,19 @@ async function mockWorkspace(page: Page) {
       client_id: client, experiment_id: "target", product_name: "Trail shoes", variants: [],
     } },
   };
+  if (savedEvidence) {
+    responses["/experiments/target/runs"] = { runs: [{ id: "saved", variant_id: "original", query_id: "q" }] };
+    responses["/experiments/target/validation-summary"] = { summary: {
+      ...savedEvidence, total_logged: 0, verified_runs: 0, correct_runs: 0,
+      accuracy: 0, unlock_ready: false, progress: 0, accuracy_target: 0.75,
+    } };
+    responses["/experiments/target/execution-state"] = { state: { phases: {
+      battery_ready: { done: true }, variants_ready: { done: true },
+      retrieval_snapshots_ready: { done: true }, baseline_scored: { done: true },
+      hypotheses_ready: { done: true }, experiment_run_completed: { done: true },
+      validation_completed: { done: false },
+    } } };
+  }
   for (const { id } of [run, finished]) {
     responses[`/agent-runs/${id}/events`] = { events: [] };
     responses[`/agent-runs/${id}/completion`] = { completion: {
@@ -87,4 +100,28 @@ for (const width of [1280, 390]) {
     await expect(page).toHaveURL(/experiment_id=target$/);
     expect(writes).toEqual([]);
   });
+}
+
+for (const width of [1280, 390]) {
+  for (const synthetic_jobs_completed of [undefined, 0, 1]) {
+    test(`saved synthetic evidence ${synthetic_jobs_completed ?? "unknown"} remains separate from observations at ${width}px`, async ({ page }) => {
+      const writes = await mockWorkspace(page, { synthetic_jobs_completed });
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/experiments?experiment_id=target");
+      const guide = page.getByRole("region", { name: "Experiment guidance" });
+      const message = synthetic_jobs_completed === undefined ? "Synthetic job history is unavailable"
+        : synthetic_jobs_completed === 0 ? "No completed synthetic validation results are recorded"
+        : "1 completed synthetic validation job with saved results";
+      await expect(guide.getByText(new RegExp(message))).toHaveCount(2);
+      await expect(guide.getByText(/No observed validation is logged/)).toHaveCount(2);
+      await expect(guide.getByText(/Independent confirmation remains unverified/)).toHaveCount(2);
+      await expect(guide.getByText(/no recorded validation evidence|Complete synthetic and/)).toHaveCount(0);
+      await guide.locator("summary").filter({ hasText: "Lab progress" }).click();
+      const observed = guide.getByText("Observed validation logged").locator("..");
+      await expect(observed).toContainText("Current");
+      await expect(observed).not.toHaveClass(/is-done/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(writes).toEqual([]);
+    });
+  }
 }

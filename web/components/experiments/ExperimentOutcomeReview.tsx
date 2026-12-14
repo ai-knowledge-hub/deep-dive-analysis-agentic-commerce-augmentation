@@ -45,7 +45,7 @@ export function ExperimentOutcomeReview({
               Judge agreement: {renderMetricValue(latestMetric.judge_consensus_win_rate, "-")}
             </li>
             <li>Evidence set: {renderMetricValue(latestMetric.snapshot_version, "-")}</li>
-            <li>Confidence: {renderMetricValue(latestMetric.posterior, "-")}</li>
+            <li>{latestMetric.belief_algorithm_version ? "Belief score (heuristic)" : "Legacy belief score"}: {renderMetricValue(latestMetric.posterior, "-")}. Not a calibrated probability of improvement.</li>
             <li>
               Recommended decision:{" "}
               {formatDecisionValue(latestMetric.decision_action, renderMetricValue)}

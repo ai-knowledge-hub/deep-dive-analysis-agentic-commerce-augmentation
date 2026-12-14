@@ -26,7 +26,9 @@ describe("ExperimentOutcomeReview", () => {
     );
 
     expect(screen.getByText(/Evidence set: 4/i)).toBeInTheDocument();
-    expect(screen.getByText(/Confidence: 0.81/i)).toBeInTheDocument();
+    expect(screen.getByText(/Legacy belief score: 0.81/i)).toBeInTheDocument();
+    expect(screen.getByText(/Not a calibrated probability of improvement/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Confidence:/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Keyword-match wins: 0.5/i)).toBeInTheDocument();
     expect(screen.getByText(/Reliable wins: 0.6/i)).toBeInTheDocument();
     expect(screen.getByText(/Judge agreement: 0.7/i)).toBeInTheDocument();
@@ -38,4 +40,11 @@ describe("ExperimentOutcomeReview", () => {
     expect(screen.queryByText(/Evidence version/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Posterior/i)).not.toBeInTheDocument();
   });
+});
+
+it.each([0.3144, null, undefined])("labels v2 score %s without claiming confidence", (posterior) => {
+  render(<ExperimentOutcomeReview latestMetric={{ posterior, belief_algorithm_version: "heuristic-belief.v2", is_calibrated: false }}
+    experimentGapSummary={null} renderMetricValue={(value, fallback) => value == null ? fallback ?? "—" : String(value)} />);
+  expect(screen.getByText(`Belief score (heuristic): ${posterior ?? "-"}. Not a calibrated probability of improvement.`)).toBeInTheDocument();
+  expect(screen.queryByText(/Confidence:/)).not.toBeInTheDocument();
 });

@@ -16,6 +16,7 @@ type StepContext = {
   variantsReady: boolean;
   runComplete: boolean;
   hasValidationSignals: boolean;
+  validationMessage?: string;
   running: boolean;
 };
 
@@ -27,7 +28,7 @@ export function nextExperimentStep(context: StepContext) {
   if (context.selected && context.runComplete) {
     if (!context.hasValidationSignals) return {
       action: "validation", label: "Open validation", title: "Check the results",
-      helper: "Review the evidence before choosing a new variant.",
+      helper: context.validationMessage ?? "Review the evidence before choosing a new variant.",
     } as const;
     return {
       action: "metrics", label: "Review metrics", title: "Compare the results",
@@ -78,6 +79,7 @@ type Props = {
   latestBeliefSummary: string;
   nextFlowAction: NextFlowActionView;
   showValidationCheckpoint: boolean;
+  validationCheckpointText?: string;
   onShowManualControlsChange: (value: boolean) => void;
   onSwitchToManual: () => void;
   onOpenBeliefsTimeline: () => void;
@@ -104,6 +106,7 @@ export function LabLoopPanel({
   latestBeliefSummary,
   nextFlowAction,
   showValidationCheckpoint,
+  validationCheckpointText,
   onShowManualControlsChange,
   onSwitchToManual,
   onOpenBeliefsTimeline,
@@ -123,6 +126,7 @@ export function LabLoopPanel({
         latestBeliefSummary={latestBeliefSummary}
         nextFlowAction={nextFlowAction}
         showValidationCheckpoint={showValidationCheckpoint}
+        validationCheckpointText={validationCheckpointText}
         onOpenBeliefsTimeline={onOpenBeliefsTimeline}
         onUseLatestBelief={onUseLatestBelief}
         onRunNextFlowAction={onRunNextFlowAction}

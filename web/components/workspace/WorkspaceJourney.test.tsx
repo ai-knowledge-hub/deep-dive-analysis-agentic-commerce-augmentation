@@ -100,14 +100,17 @@ describe("live workspace combined behavior", () => {
     });
     render(<Journey />);
     const completed = await screen.findByRole("heading", { name: "Run completed" });
+    // Saved dialogue is restored by a separate effect from the outcome render.
+    const dialogue = await screen.findByText(answer.answer);
     expect(screen.getByRole("link", { name: "View saved outcome" })).toHaveAttribute("href", "#workspace-outcome");
-    expect(screen.getByText(answer.answer).compareDocumentPosition(completed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dialogue.compareDocumentPosition(completed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(completed.compareDocumentPosition(screen.getByLabelText("Ask about the selected run")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Next step" })).not.toBeInTheDocument();
     expect(screen.getByText(/0.02014525 OpenRouter credits/)).toBeVisible();
     stale = true;
     await user.click(screen.getByRole("button", { name: "Refresh run progress" }));
     expect(await screen.findByRole("heading", { name: "Completion not verified" })).toBeVisible();
+    expect(screen.getByText(answer.answer)).toBeVisible();
     expect(screen.queryByText(/0.02014525/)).not.toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
