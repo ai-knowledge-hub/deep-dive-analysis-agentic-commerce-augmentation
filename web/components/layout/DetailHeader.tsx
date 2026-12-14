@@ -48,7 +48,7 @@ export function DetailHeader({
               className="button button--ghost"
               onClick={onBack}
             >
-              {backLabel ?? "Back to chat"}
+              {backLabel ?? "Back to Lab"}
             </button>
           ) : null}
         </div>

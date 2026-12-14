@@ -45,6 +45,7 @@ import {
 import { formatOperatorIdentifier } from "../../lib/operatorDisplayLanguage";
 import { Sidebar } from "../../components/layout/Sidebar";
 import { ControlPlaneBriefing } from "../../components/layout/ControlPlaneBriefing";
+import { WorkspaceState } from "../../components/layout/WorkspaceState";
 import { DetailHeader } from "../../components/layout/DetailHeader";
 import { OperatorConsoleChat } from "../../components/agent/OperatorConsoleChat";
 import { ActionDiffDrawer } from "../../components/agent-runs/ActionDiffDrawer";
@@ -145,6 +146,15 @@ function matchesSelection(
   return scope.runId === runId && scope.userId === userId;
 }
 
+function runListState(userId: string | null, loading: boolean, error: string | null, retry: () => void, filtered: boolean, chatHref: string | null) {
+  if (!userId) return <WorkspaceState title="Sign in to view runs" />;
+  if (loading) return <WorkspaceState title="Loading runs…" />;
+  if (error) return <WorkspaceState title="Couldn’t load runs" detail={error} retry={retry} />;
+  return <WorkspaceState title={filtered ? "No runs for this experiment yet" : "No runs yet"}
+    detail="Start a conversation with Scout to plan your first run. You can review the plan before anything runs."
+    href={chatHref ?? "/"} action={chatHref ? "Return to conversation" : "Start a conversation"} />;
+}
+
 function AgentRunsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -229,7 +239,7 @@ function AgentRunsPageContent() {
   } | null>(null);
   const [loadingOlderEvents, setLoadingOlderEvents] = useState(false);
   const [livePollingActive, setLivePollingActive] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [diffDrawerOpen, setDiffDrawerOpen] = useState(false);
@@ -306,7 +316,8 @@ function AgentRunsPageContent() {
         userId,
       );
       if (!matchesSelection(selectionScopeRef.current, selectedRunId, userId)) return;
-      const nextRuns = response.runs ?? [];
+      if (!Array.isArray(response.runs)) throw new Error("Run list unavailable.");
+      const nextRuns = response.runs;
       setRuns(nextRuns);
       if (nextRuns.length > 0) {
         if (!selectedRunId) {
@@ -1364,7 +1375,7 @@ function AgentRunsPageContent() {
         <div className="detail">
           <DetailHeader
             title="Runs"
-            subtitle={selectedSummary || "Governed execution workspace"}
+            subtitle={selectedSummary || "Review progress, decisions and evidence"}
             onMenu={() => setSidebarOpen(true)}
             backLabel={chatHref ? "Back to chat" : "Open experiments"}
             onBack={() => router.push(chatHref ?? "/experiments")}
@@ -1380,6 +1391,7 @@ function AgentRunsPageContent() {
             }
           />
 
+          {!selectedRunId && runs.length === 0 ? runListState(userId, loading, error, loadRuns, Boolean(experimentIdParam), chatHref) : <>
           <ControlPlaneBriefing
             label="Execution"
             title="Runs briefing"
@@ -1712,6 +1724,7 @@ function AgentRunsPageContent() {
               </section>
             </section>
           </div>
+          </>}
         </div>
 
         <CreateAgentRunDrawer

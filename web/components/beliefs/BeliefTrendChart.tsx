@@ -154,7 +154,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
                   })
                   .join(" ")}
                 fill="none"
-                stroke="#1cc886"
+                stroke="var(--accent)"
                 strokeWidth="0.5"
                 opacity="0.6"
               />
@@ -166,7 +166,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
                   y1={100 - (stats.avgConfidence - stats.slope * (chartData.length / 2)) * 100}
                   x2="100"
                   y2={100 - (stats.avgConfidence + stats.slope * (chartData.length / 2)) * 100}
-                  stroke="#fbbf24"
+                  stroke="var(--warning)"
                   strokeWidth="0.3"
                   strokeDasharray="2,2"
                   opacity="0.5"
@@ -223,10 +223,10 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
                       width: `${typeData.avgConfidence * 100}%`,
                       backgroundColor:
                         typeData.avgConfidence >= 0.7
-                          ? "#1cc886"
+                          ? "var(--success)"
                           : typeData.avgConfidence >= 0.5
-                          ? "#fbbf24"
-                          : "#fb923c",
+                          ? "var(--warning)"
+                          : "var(--caution)",
                     }}
                   />
                   <span className="type-bar-value">
@@ -249,7 +249,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
         .trend-chart-empty {
           padding: 3rem;
           text-align: center;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .trend-stats {
@@ -259,8 +259,8 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
         }
 
         .stat-card {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1rem;
           display: flex;
@@ -272,30 +272,30 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .stat-value {
           font-size: 1.5rem;
           font-weight: 700;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
         }
 
         .trend-improving {
-          color: #1cc886;
+          color: var(--success);
         }
 
         .trend-declining {
-          color: #fb923c;
+          color: var(--caution);
         }
 
         .trend-stable {
-          color: #fbbf24;
+          color: var(--text-secondary);
         }
 
         .chart-section {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.5rem;
         }
@@ -305,7 +305,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
           font-size: 0.875rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
         }
 
         .chart-container {
@@ -319,14 +319,14 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
           flex-direction: column;
           justify-content: space-between;
           font-size: 0.75rem;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
           padding-right: 0.5rem;
         }
 
         .chart-area {
           flex: 1;
           position: relative;
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
           background: rgba(0, 0, 0, 0.2);
         }
@@ -342,7 +342,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
 
         .grid-line {
           height: 1px;
-          background: rgba(255, 255, 255, 0.05);
+          background: rgba(var(--ink-rgb), 0.05);
         }
 
         .chart-svg {
@@ -367,7 +367,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
         .point-dot {
           width: 8px;
           height: 8px;
-          background: #1cc886;
+          background: var(--accent);
           border: 2px solid rgba(0, 0, 0, 0.5);
           border-radius: 50%;
           transition: all 0.2s;
@@ -376,7 +376,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
         .chart-point:hover .point-dot {
           width: 12px;
           height: 12px;
-          background: #fbbf24;
+          background: var(--warning);
         }
 
         .chart-x-axis {
@@ -385,12 +385,12 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
           margin-top: 0.5rem;
           padding-left: 3rem;
           font-size: 0.75rem;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .type-performance {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.5rem;
         }
@@ -400,7 +400,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
           font-size: 0.875rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
         }
 
         .type-bars {
@@ -425,20 +425,20 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
         .type-name {
           font-size: 0.875rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.9);
+          color: var(--text-primary);
           text-transform: capitalize;
         }
 
         .type-count {
           font-size: 0.75rem;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .type-bar-container {
           flex: 1;
           position: relative;
           height: 32px;
-          background: rgba(255, 255, 255, 0.05);
+          background: rgba(var(--ink-rgb), 0.05);
           border-radius: 4px;
           overflow: hidden;
         }
@@ -456,7 +456,7 @@ export function BeliefTrendChart({ beliefs }: BeliefTrendChartProps) {
           transform: translateY(-50%);
           font-size: 0.75rem;
           font-weight: 700;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
           text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
         }
       `}</style>

@@ -29,10 +29,10 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
     ? belief.confidence : null;
 
   const getConfidenceColor = (confidence: number | null): string => {
-    if (confidence === null) return "#94a3b8";
-    if (confidence >= 0.7) return "#1cc886"; // green - high
-    if (confidence >= 0.5) return "#fbbf24"; // yellow - medium
-    return "#fb923c"; // orange - low
+    if (confidence === null) return "var(--text-muted)";
+    if (confidence >= 0.7) return "var(--success)"; // green - high
+    if (confidence >= 0.5) return "var(--warning)"; // yellow - medium
+    return "var(--caution)"; // orange - low
   };
 
   const getConfidenceLabel = (confidence: number | null): string => {
@@ -210,16 +210,16 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
 
       <style jsx>{`
         .belief-card {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.5rem;
           transition: all 0.2s;
         }
 
         .belief-card:hover {
-          background: rgba(255, 255, 255, 0.05);
-          border-color: rgba(28, 200, 134, 0.3);
+          background: rgba(var(--ink-rgb), 0.05);
+          border-color: rgba(var(--ink-rgb), 0.3);
         }
 
         .belief-card__header {
@@ -238,13 +238,13 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
           margin: 0 0 0.5rem 0;
           font-size: 1rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
           line-height: 1.4;
         }
 
         .belief-card__date {
           font-size: 0.75rem;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .belief-card__confidence {
@@ -265,21 +265,21 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
           text-transform: uppercase;
           font-weight: 600;
           letter-spacing: 0.02em;
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          background: rgba(255, 255, 255, 0.06);
-          color: rgba(255, 255, 255, 0.7);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
+          background: rgba(var(--ink-rgb), 0.06);
+          color: var(--text-secondary);
         }
 
         .belief-card__support.is-supported {
-          border-color: rgba(28, 200, 134, 0.5);
-          background: rgba(28, 200, 134, 0.12);
-          color: #1cc886;
+          border-color: rgba(var(--ink-rgb), 0.5);
+          background: rgba(var(--ink-rgb), 0.12);
+          color: var(--accent);
         }
 
         .belief-card__support.is-rejected {
           border-color: rgba(239, 68, 68, 0.4);
           background: rgba(239, 68, 68, 0.12);
-          color: #f87171;
+          color: var(--danger);
         }
 
         .confidence-value {
@@ -292,22 +292,22 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
           font-size: 0.65rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           margin-top: 0.25rem;
         }
 
         .belief-summary {
           margin: 0;
           font-size: 0.9rem;
-          color: rgba(255, 255, 255, 0.75);
+          color: var(--text-primary);
           line-height: 1.4;
         }
 
         .belief-cta {
           margin-top: 0.75rem;
-          background: rgba(28, 200, 134, 0.15);
-          border: 1px solid rgba(28, 200, 134, 0.5);
-          color: #1cc886;
+          background: rgba(var(--ink-rgb), 0.15);
+          border: 1px solid rgba(var(--ink-rgb), 0.5);
+          color: var(--accent);
           font-size: 0.7rem;
           padding: 0.35rem 0.75rem;
           border-radius: 999px;
@@ -318,14 +318,14 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
         }
 
         .belief-cta:hover {
-          background: rgba(28, 200, 134, 0.25);
+          background: rgba(var(--ink-rgb), 0.25);
         }
 
         .belief-section--summary {
           padding: 0.75rem 1rem;
           border-radius: 8px;
-          background: rgba(28, 200, 134, 0.06);
-          border: 1px solid rgba(28, 200, 134, 0.2);
+          background: rgba(var(--ink-rgb), 0.06);
+          border: 1px solid rgba(var(--ink-rgb), 0.2);
         }
 
         .belief-structure {
@@ -343,7 +343,7 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
 
         .belief-section {
           padding-top: 1rem;
-          border-top: 1px solid rgba(255, 255, 255, 0.05);
+          border-top: 1px solid var(--border);
         }
 
         .belief-section:first-child {
@@ -356,7 +356,7 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .belief-content {
@@ -374,7 +374,7 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
 
         .belief-link {
           font-size: 0.75rem;
-          color: #1cc886;
+          color: var(--accent);
           text-decoration: none;
         }
 
@@ -391,21 +391,21 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
 
         .item-key {
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
           text-transform: capitalize;
         }
 
         .item-value {
-          color: rgba(255, 255, 255, 0.9);
+          color: var(--text-primary);
         }
 
         .expand-btn {
           margin-top: 0.5rem;
           padding: 0.25rem 0.75rem;
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.05);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
-          color: #1cc886;
+          color: var(--accent);
           font-size: 0.75rem;
           font-weight: 600;
           cursor: pointer;
@@ -413,8 +413,8 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
         }
 
         .expand-btn:hover {
-          background: rgba(28, 200, 134, 0.1);
-          border-color: #1cc886;
+          background: rgba(var(--ink-rgb), 0.1);
+          border-color: var(--accent);
         }
 
         .belief-metadata {
@@ -431,7 +431,7 @@ export function BeliefCard({ belief, onUseBelief }: BeliefCardProps) {
           border-radius: 12px;
           font-size: 0.75rem;
           font-weight: 600;
-          color: #3b82f6;
+          color: var(--info);
         }
       `}</style>
     </div>

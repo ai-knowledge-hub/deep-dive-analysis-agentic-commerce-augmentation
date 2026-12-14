@@ -22,9 +22,9 @@ interface MLPredictionProps {
 
 export function MLPrediction({ prediction }: MLPredictionProps) {
   const getConfidenceColor = (confidence: number): string => {
-    if (confidence >= 0.7) return "#1cc886"; // green - high
-    if (confidence >= 0.5) return "#fbbf24"; // yellow - medium
-    return "#fb923c"; // orange - low
+    if (confidence >= 0.7) return "var(--success)"; // green - high
+    if (confidence >= 0.5) return "var(--warning)"; // yellow - medium
+    return "var(--caution)"; // orange - low
   };
 
   const getConfidenceLabel = (confidence: number): string => {
@@ -140,7 +140,7 @@ export function MLPrediction({ prediction }: MLPredictionProps) {
         }
 
         .ml-section {
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+          border-bottom: 1px solid rgba(var(--ink-rgb), 0.1);
           padding-bottom: 1rem;
         }
 
@@ -152,7 +152,7 @@ export function MLPrediction({ prediction }: MLPredictionProps) {
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           margin: 0 0 0.5rem 0;
         }
 
@@ -165,8 +165,8 @@ export function MLPrediction({ prediction }: MLPredictionProps) {
         .ml-type-badge {
           display: inline-block;
           padding: 0.25rem 0.75rem;
-          background: rgba(28, 200, 134, 0.2);
-          color: #1cc886;
+          background: rgba(var(--ink-rgb), 0.2);
+          color: var(--accent);
           border-radius: 12px;
           font-size: 0.875rem;
           font-weight: 600;
@@ -180,21 +180,21 @@ export function MLPrediction({ prediction }: MLPredictionProps) {
 
         .ml-subtext {
           font-size: 0.875rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .lift-bar,
         .confidence-bar {
           margin-top: 0.5rem;
           height: 8px;
-          background: rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
           overflow: hidden;
         }
 
         .lift-fill {
           height: 100%;
-          background: linear-gradient(90deg, #1cc886, #10b981);
+          background: var(--accent);
           transition: width 0.3s ease;
         }
 
@@ -213,31 +213,31 @@ export function MLPrediction({ prediction }: MLPredictionProps) {
         .experiment-badge {
           display: inline-block;
           padding: 0.25rem 0.5rem;
-          background: rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           font-size: 0.75rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.8);
+          color: var(--text-primary);
         }
 
         .ml-rationale {
           margin-top: 1.5rem;
           padding: 1rem;
           background: rgba(59, 130, 246, 0.1);
-          border-left: 3px solid #3b82f6;
+          border-left: 3px solid var(--info);
           border-radius: 4px;
         }
 
         .ml-rationale h5 {
           margin: 0 0 0.75rem 0;
-          color: #3b82f6;
+          color: var(--info);
         }
 
         .ml-rationale p {
           margin: 0;
           font-size: 0.875rem;
           line-height: 1.6;
-          color: rgba(255, 255, 255, 0.9);
+          color: var(--text-primary);
         }
       `}</style>
     </div>

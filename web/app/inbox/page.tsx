@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAppUser } from "../../lib/auth";
 
-import { ControlPlaneBriefing } from "../../components/layout/ControlPlaneBriefing";
+import { WorkspaceState } from "../../components/layout/WorkspaceState";
+import { useTenant } from "../../components/tenant/TenantProvider";
 import { Sidebar } from "../../components/layout/Sidebar";
 import { DetailHeader } from "../../components/layout/DetailHeader";
 import {
@@ -23,7 +24,7 @@ type InboxItem = {
   run: AgentRun;
   title: string;
   summary: string;
-  statusLabel: string;
+  statusLabel?: string;
   kind: "failed" | "policy" | "approval" | "watching";
   urgency: "critical" | "review" | "watching";
   latestEvent?: AgentRunEvent | null;
@@ -35,12 +36,10 @@ type InboxGroup = {
   title: string;
   summary: string;
   badgeTone: "warning" | "secondary";
-  emptyLabel: string;
   items: InboxItem[];
 };
 
 type InboxNextAction = {
-  item: InboxItem | null;
   label: string;
   summary: string;
   cta: string;
@@ -111,8 +110,7 @@ function buildFailureSummary(run: AgentRun, events: AgentRunEvent[]): InboxItem 
     summary:
       failureEvent?.note ||
       run.error ||
-      `Run is in failed state at ${run.state ?? "unknown"} stage.`,
-    statusLabel: run.state || "failed",
+      "Open the run to check what went wrong.",
     latestEvent: failureEvent,
   };
 }
@@ -127,9 +125,8 @@ function buildWatchingSummary(run: AgentRun): InboxItem | null {
     title: `${formatRunLabel(run)} is ${status}`,
     summary:
       status === "paused"
-        ? "Run is paused and may need a start/resume decision if work should continue."
-        : `Run is currently ${status}; inspect the run if progress looks stale or opaque.`,
-    statusLabel: run.state || status,
+        ? "Check whether this run is ready to resume."
+        : "Open the run to see the latest progress.",
   };
 }
 
@@ -137,11 +134,10 @@ function buildInboxNextAction(
   criticalItems: InboxItem[],
   reviewItems: InboxItem[],
   watchingItems: InboxItem[],
-): InboxNextAction {
+): InboxNextAction | null {
   const critical = criticalItems[0] ?? null;
   if (critical) {
     return {
-      item: critical,
       label: "Start with failed work",
       summary: `${critical.title}: ${critical.summary}`,
       cta: "Review intervention",
@@ -152,7 +148,6 @@ function buildInboxNextAction(
   const review = reviewItems[0] ?? null;
   if (review) {
     return {
-      item: review,
       label: review.kind === "approval" ? "Review the pending approval" : "Review the alert",
       summary: `${review.title}: ${review.summary}`,
       cta: review.kind === "approval" ? "Review approval" : "Review alert",
@@ -163,7 +158,6 @@ function buildInboxNextAction(
   const watching = watchingItems[0] ?? null;
   if (watching) {
     return {
-      item: watching,
       label: "Continue supervision",
       summary: `${watching.title}: ${watching.summary}`,
       cta: "Open watched run",
@@ -171,36 +165,34 @@ function buildInboxNextAction(
     };
   }
 
-  return {
-    item: null,
-    label: "No action needed",
-    summary: "No urgent work is waiting. Check Insights for recent outcomes or Runs when you are ready to supervise new work.",
-    cta: "Review insights",
-    href: "/learnings",
-  };
+  return null;
 }
 
 export default function InboxPage() {
-  const router = useRouter();
   const { user } = useAppUser();
-  const userId = user?.id ?? null;
+  const { clientId } = useTenant();
+  return <Inbox key={JSON.stringify([user?.id, clientId])} userId={user?.id} clientId={clientId} />;
+}
 
-  const [runs, setRuns] = useState<AgentRun[]>([]);
+function Inbox({ userId, clientId }: { userId?: string; clientId: string }) {
+  const router = useRouter();
+  const [checkedAt, setCheckedAt] = useState<string>();
+  const [partial, setPartial] = useState(false);
   const [criticalItems, setCriticalItems] = useState<InboxItem[]>([]);
   const [reviewItems, setReviewItems] = useState<InboxItem[]>([]);
   const [watchingItems, setWatchingItems] = useState<InboxItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
 
   const loadInbox = useCallback(async () => {
-    if (!userId) return;
+    if (!userId || !clientId) return;
     setLoading(true);
     setError(null);
     try {
       const response = await listAgentRuns({ limit: 12 }, userId);
-      const nextRuns = response.runs ?? [];
-      setRuns(nextRuns);
+      if (!Array.isArray(response.runs)) throw new Error("Run list unavailable.");
+      const nextRuns = response.runs;
 
       const failedRunItems = nextRuns
         .map((run) => buildFailureSummary(run, []))
@@ -208,9 +200,8 @@ export default function InboxPage() {
       const watchingRunItems = nextRuns
         .map(buildWatchingSummary)
         .filter((item): item is InboxItem => Boolean(item));
-      const approvalCandidates = nextRuns
-        .filter((run) => Boolean(run.requires_approval))
-        .slice(0, 8);
+      const detailLimit = 8;
+      const approvalCandidates = nextRuns.filter((run) => run.requires_approval);
       const eventCandidates = nextRuns
         .filter((run) => {
           const status = String(run.status || "").toLowerCase();
@@ -218,30 +209,34 @@ export default function InboxPage() {
             Boolean(run.requires_approval) ||
             ["failed", "running", "active", "executing", "paused"].includes(status)
           );
-        })
-        .slice(0, 8);
+        });
 
+      let incomplete = eventCandidates.length > detailLimit;
       const [detailRows, eventRows] = await Promise.all([
         Promise.all(
-          approvalCandidates.map(async (run) => {
+          approvalCandidates.slice(0, detailLimit).map(async (run) => {
             try {
               const detail = await getAgentRun(run.id, { limit: 30 }, userId);
-              return { run, actions: detail.actions ?? [] };
+              if (!Array.isArray(detail.actions)) throw new Error("Actions unavailable.");
+              return { run, actions: detail.actions };
             } catch {
+              incomplete = true;
               return { run, actions: [] };
             }
           }),
         ),
         Promise.all(
-          eventCandidates.map(async (run) => {
+          eventCandidates.slice(0, detailLimit).map(async (run) => {
             try {
               const eventData = await getAgentRunEvents(
                 run.id,
                 { limit: 30, event_type: "all" },
                 userId,
               );
-              return { run, events: eventData.events ?? [] };
+              if (!Array.isArray(eventData.events)) throw new Error("Events unavailable.");
+              return { run, events: eventData.events };
             } catch {
+              incomplete = true;
               return { run, events: [] };
             }
           }),
@@ -255,63 +250,52 @@ export default function InboxPage() {
         [...failedRunItems, ...failedEventItems].map((item) => [item.run.id, item]),
       );
 
+      const approvals = detailRows
+        .map(({ run, actions }) => buildApprovalSummary(run, actions))
+        .filter((item): item is InboxItem => Boolean(item));
       setCriticalItems([...failedByRunId.values()]);
       setReviewItems(
         [
           ...eventRows
             .map(({ run, events }) => buildPolicySummary(run, events))
             .filter((item): item is InboxItem => Boolean(item)),
-          ...detailRows
-            .map(({ run, actions }) => buildApprovalSummary(run, actions))
-            .filter((item): item is InboxItem => Boolean(item)),
+          ...approvals,
         ].sort((a, b) => (a.kind === "policy" && b.kind !== "policy" ? -1 : 0)),
       );
       setWatchingItems(watchingRunItems.slice(0, 6));
+      setPartial(incomplete || approvals.length < approvalCandidates.length);
+      setCheckedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load inbox.");
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [clientId, userId]);
 
   useEffect(() => {
     void loadInbox();
   }, [loadInbox]);
 
-  const briefing = useMemo(() => {
-    if (!userId) {
-      return "Sign in to review failed runs, policy alerts, and approval-needed actions.";
-    }
-    const totalAttention = criticalItems.length + reviewItems.length;
-    if (totalAttention === 0) {
-      return "No urgent execution items are currently waiting for operator attention.";
-    }
-    return `${totalAttention} attention item${totalAttention === 1 ? "" : "s"} across ${runs.length} recent run${runs.length === 1 ? "" : "s"}: ${criticalItems.length} critical, ${reviewItems.length} review-needed.`;
-  }, [criticalItems.length, reviewItems.length, runs.length, userId]);
-
   const groups: InboxGroup[] = [
     {
       id: "critical",
       title: "Critical",
-      summary: "Failed execution or blocked work that should be inspected first.",
+      summary: "Check these failures first.",
       badgeTone: "warning",
-      emptyLabel: "No critical execution items in the recent window.",
       items: criticalItems,
     },
     {
       id: "review",
       title: "Review",
-      summary: "Policy alerts and proposed actions waiting for operator judgement.",
+      summary: "Alerts and actions waiting for your decision.",
       badgeTone: "secondary",
-      emptyLabel: "No policy or approval items currently need review.",
       items: reviewItems,
     },
     {
       id: "watching",
       title: "Watching",
-      summary: "Active or paused runs that are not urgent but may need supervision.",
+      summary: "Active and paused runs.",
       badgeTone: "secondary",
-      emptyLabel: "No active or paused runs in the recent window.",
       items: watchingItems,
     },
   ];
@@ -322,6 +306,8 @@ export default function InboxPage() {
   );
 
   function renderItem(item: InboxItem) {
+    const stage = item.run.state !== item.run.status ? item.run.state : null;
+    const metadata = [stage, item.statusLabel].filter(Boolean).join(" · ").replaceAll("_", " ");
     return (
       <button
         key={`${item.kind}-${item.run.id}`}
@@ -330,10 +316,7 @@ export default function InboxPage() {
         onClick={() => router.push(buildRunsHref({ runId: item.run.id }))}
       >
         <div className="control-list__title">{item.title}</div>
-        <div className="control-list__meta">
-          {item.run.status ?? "unknown"} · {item.run.state ?? "unknown"} ·{" "}
-          {item.statusLabel}
-        </div>
+        {metadata && <div className="control-list__meta">{softenOperatorText(metadata)}</div>}
         <div className="panel__muted">{softenOperatorText(item.summary)}</div>
         {item.latestEvent?.timestamp ? (
           <div className="control-list__meta">
@@ -349,7 +332,6 @@ export default function InboxPage() {
       <section key={group.id} className="control-surface">
         <div className="control-section__header">
           <div>
-            <span className="control-section__eyebrow">Triage</span>
             <h3 className="control-section__title">{group.title}</h3>
             <div className="control-section__summary">{group.summary}</div>
           </div>
@@ -361,17 +343,13 @@ export default function InboxPage() {
             {group.items.length}
           </span>
         </div>
-        {group.items.length === 0 ? (
-          <div className="panel__muted">{group.emptyLabel}</div>
-        ) : (
-          <div className="control-list">{group.items.map(renderItem)}</div>
-        )}
+        <div className="control-list">{group.items.map(renderItem)}</div>
       </section>
     );
   }
 
   return (
-    <div className="app">
+    <div className="app inbox">
       <Sidebar
         mobileOpen={isSidebarOpen}
         onMobileClose={() => setSidebarOpen(false)}
@@ -388,7 +366,7 @@ export default function InboxPage() {
         <div className="detail">
           <DetailHeader
             title="Inbox"
-            subtitle="Attention queue for blocked, failed, and drift-sensitive execution."
+            subtitle={checkedAt ? `Recent runs · Last checked at ${checkedAt}` : "Approvals, alerts and active runs"}
             onMenu={() => setSidebarOpen(true)}
             onBack={() => router.push("/runs")}
             backLabel="Open runs"
@@ -397,61 +375,36 @@ export default function InboxPage() {
                 type="button"
                 className="button button--ghost"
                 onClick={() => loadInbox()}
-                disabled={loading}
+                disabled={loading || !userId || !clientId}
               >
                 {loading ? "Refreshing..." : "Refresh"}
               </button>
             }
           />
 
-          <ControlPlaneBriefing
-            label="Attention"
-            title="Inbox briefing"
-            subtitle="The inbox is the control-plane triage layer. It should answer what needs attention now, not just what happened."
-            summary={briefing}
-            metrics={[
-              { label: "Critical", value: criticalItems.length, tone: criticalItems.length > 0 ? "warning" : "default" },
-              { label: "Review", value: reviewItems.length },
-              { label: "Watching", value: watchingItems.length },
-            ]}
-            error={error}
-          />
-
-          <section className="control-surface control-grid__full">
-            <div className="control-section__header">
-              <div>
-                <span className="control-section__eyebrow">Start here</span>
-                <h3 className="control-section__title">{nextAction.label}</h3>
-                <div className="control-section__summary">
-                  The inbox picks one clear first move from the highest-priority queue.
-                </div>
-              </div>
-              <span
-                className={`control-chip ${
-                  nextAction.item?.urgency === "critical" ? "control-chip--attention" : ""
-                }`}
-              >
-                {loading ? "Loading" : nextAction.item?.urgency ?? "Clear"}
-              </span>
-            </div>
-            <div className="panel__notice panel__notice--info">
-              {softenOperatorText(nextAction.summary)}
-            </div>
-            <div className="panel__actions">
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={() => router.push(nextAction.href)}
-                disabled={loading}
-              >
-                {nextAction.cta}
-              </button>
-            </div>
-          </section>
-
-          <section className="control-grid control-grid--compact control-grid--full">
-            {groups.map(renderGroup)}
-          </section>
+          {!userId || !clientId ? <WorkspaceState title="Sign in and select a workspace to check your inbox" />
+            : loading ? <WorkspaceState title="Checking recent runs…" />
+            : error ? <WorkspaceState title="Couldn’t check your inbox" detail={error} retry={loadInbox} />
+            : <>
+              {partial && <p role="alert" className="panel__notice panel__notice--warning">
+                Some run details are missing. Open Runs to check approvals and alerts.
+              </p>}
+              {nextAction ? <>
+                <section className="inbox-priority">
+                  <div>
+                    <h3>{nextAction.label}</h3>
+                    <p>{softenOperatorText(nextAction.summary)}</p>
+                  </div>
+                  <button type="button" className="button button--primary"
+                    onClick={() => router.push(nextAction.href)}>{nextAction.cta}</button>
+                </section>
+                <section className="control-grid control-grid--compact control-grid--full">
+                  {groups.filter((group) => group.items.length).map(renderGroup)}
+                </section>
+              </> : !partial && <WorkspaceState clear title="Nothing needs your attention"
+                detail="No approvals, alerts or active runs were found in the recent runs checked."
+                action="Review insights" href="/learnings" />}
+            </>}
         </div>
       </main>
     </div>

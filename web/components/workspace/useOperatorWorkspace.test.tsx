@@ -55,6 +55,14 @@ describe("workspace conversation pagination", () => {
 });
 
 describe("workspace refresh, drafts and scope", () => {
+  it("preserves router state when clearing a saved destination before sign-in", () => {
+    const state = { route: "home" };
+    window.history.replaceState(state, "", "/?conversation=session#workspace-outcome");
+    renderHook(() => useOperatorWorkspace("tenant", null));
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("");
+    expect(window.history.state).toEqual(state);
+  });
   it("retains loaded older history and its paging boundary after refresh and navigation", async () => {
     const { result } = renderHook(() => useOperatorWorkspace("tenant", "human"));
     await waitFor(() => expect(result.current.history?.session_id).toBe("session"));

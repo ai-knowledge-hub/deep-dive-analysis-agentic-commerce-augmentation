@@ -10,5 +10,5 @@ export default function ConnectedProvider() {
       window.close();
     }
   }, []);
-  return <main><h1>OpenRouter connection</h1><p>Return to the commerce workspace to check your connection.</p><a href="/">Return to workspace</a></main>;
+  return <main className="workspace-main"><h1>OpenRouter connection</h1><p>Return to the commerce workspace to check your connection.</p><a href="/">Return to workspace</a></main>;
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   SignedIn,
   SignedOut,
@@ -10,6 +10,9 @@ import {
   SignUpButton,
   UserButton,
 } from "@clerk/nextjs";
+import { useAppearance } from "../workspace-ui/useAppearance";
+import { useWorkspaceFocus } from "../workspace-ui/useWorkspaceFocus";
+import { WorkspaceIcon } from "../workspace-ui/WorkspaceIcons";
 import { isMockAuthEnabled } from "../../lib/auth";
 import { useTenant } from "../tenant/TenantProvider";
 
@@ -31,6 +34,27 @@ type Props = {
   showHistoryButton?: boolean;
 };
 
+function sidebarClasses(collapsed: boolean, open: boolean) {
+  return ["sidebar", collapsed && "sidebar--collapsed", open && "sidebar--open"].filter(Boolean).join(" ");
+}
+
+function useMobileNavigation(mobileOpen: boolean, onMobileClose: () => void, setCollapsed: (value: boolean) => void) {
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const query = window.matchMedia("(max-width: 768px)");
+    const sync = () => {
+      setMobile(query.matches);
+      if (query.matches) setCollapsed(false);
+    };
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, [setCollapsed]);
+  useWorkspaceFocus(mobile && mobileOpen, ".sidebar--open", onMobileClose);
+  return mobile;
+}
+
 export function Sidebar({
   mobileOpen,
   onMobileClose,
@@ -44,7 +68,9 @@ export function Sidebar({
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [showTenantPanel, setShowTenantPanel] = useState(false);
+  const { dark, toggleTheme } = useAppearance();
   const pathname = usePathname();
+  const mobile = useMobileNavigation(mobileOpen, onMobileClose, setCollapsed);
   const isAdvancedLabRoute = [
     "/alignment",
     "/evidence",
@@ -69,14 +95,11 @@ export function Sidebar({
   const brands = selectedClient?.brands ?? [];
   const selectedBrand = brands.find((brand) => brand.id === brandId) ?? null;
   const products = selectedBrand?.products ?? [];
-  const classNames = ["sidebar"];
-  if (collapsed) classNames.push("sidebar--collapsed");
-  if (mobileOpen) classNames.push("sidebar--open");
+
   const primaryItems = [
     {
       href: "/inbox",
       label: "Inbox",
-      shortLabel: "I",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -89,7 +112,6 @@ export function Sidebar({
     {
       href: "/runs",
       label: "Runs",
-      shortLabel: "R",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect
@@ -146,7 +168,6 @@ export function Sidebar({
     {
       href: "/interventions",
       label: "Interventions",
-      shortLabel: "IN",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -159,7 +180,6 @@ export function Sidebar({
     {
       href: "/learnings",
       label: "Insights",
-      shortLabel: "L",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -173,7 +193,6 @@ export function Sidebar({
   const labItem = {
     href: "/lab",
     label: "Lab",
-    shortLabel: "L",
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -187,7 +206,6 @@ export function Sidebar({
     {
       href: "/alignment",
       label: "Alignment",
-      shortLabel: "A",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -200,7 +218,6 @@ export function Sidebar({
     {
       href: "/evidence",
       label: "Evidence",
-      shortLabel: "E",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -213,7 +230,6 @@ export function Sidebar({
     {
       href: "/simulation",
       label: "Simulation",
-      shortLabel: "S",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -226,7 +242,6 @@ export function Sidebar({
     {
       href: "/experiments",
       label: "Experiments",
-      shortLabel: "X",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -239,7 +254,6 @@ export function Sidebar({
     {
       href: "/validation",
       label: "Validation",
-      shortLabel: "V",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -252,7 +266,6 @@ export function Sidebar({
     {
       href: "/overview",
       label: "Overview",
-      shortLabel: "O",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -268,7 +281,6 @@ export function Sidebar({
         {
           href: "/admin",
           label: "Admin",
-          shortLabel: "AD",
           icon: (
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -290,8 +302,23 @@ export function Sidebar({
     </svg>
   );
 
+  function navLink(item: typeof labItem, advanced = false) {
+    const current = pathname === item.href || (item.href === "/runs" && pathname === "/agent-runs");
+    return <Link key={item.href} href={item.href} aria-label={item.label}
+      aria-current={current ? "page" : undefined} title={collapsed ? item.label : undefined}
+      className={`sidebar__item ${advanced ? "sidebar__item--advanced" : ""} ${current ? "sidebar__item--active" : ""}`}
+      onClick={mobileOpen ? onMobileClose : undefined}>
+      <span className="sidebar__icon" aria-hidden="true">{item.icon}</span>
+      {!collapsed && <span className="sidebar__label">{item.label}</span>}
+    </Link>;
+  }
+
   return (
-    <aside className={classNames.join(" ")}>
+    <>
+    {mobile && mobileOpen && <button type="button" tabIndex={-1} className="sidebar-overlay is-visible" aria-label="Dismiss navigation" onClick={onMobileClose} />}
+    <aside className={sidebarClasses(collapsed, mobileOpen)} aria-label="Workspace navigation" tabIndex={-1}
+      role={mobile && mobileOpen ? "dialog" : undefined} aria-modal={mobile && mobileOpen || undefined}
+      {...(mobile && !mobileOpen ? { inert: "" } : {})}>
       <div className="sidebar__header">
         <button
           type="button"
@@ -299,28 +326,11 @@ export function Sidebar({
           onClick={() => setCollapsed(!collapsed)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
-          {collapsed ? ">" : "<"}
+          <WorkspaceIcon name="panel" />
         </button>
-        {!collapsed && (
-          <div className="sidebar__brand">
-            {isAdminMode ? (
-              <button
-                type="button"
-                className={`sidebar__item sidebar__item--meta sidebar__tenant-trigger ${
-                  showTenantPanel ? "is-active" : ""
-                }`}
-                onClick={() => setShowTenantPanel((prev) => !prev)}
-              >
-                <span className="sidebar__label">
-                  {selectedClient?.name ?? clientId}
-                </span>
-                <span className="sidebar__caret">▾</span>
-              </button>
-            ) : (
-              <span>Intentionality</span>
-            )}
-          </div>
-        )}
+        {!collapsed && <Link href="/" className="sidebar__brand">
+          <span className="sidebar__mark" aria-hidden="true">i</span>Intentionality
+        </Link>}
         {mobileOpen && (
           <button
             type="button"
@@ -328,19 +338,24 @@ export function Sidebar({
             onClick={onMobileClose}
             aria-label="Close menu"
           >
-            ×
+            <WorkspaceIcon name="close" />
           </button>
         )}
       </div>
       {isAdminMode && !collapsed && (
         <>
+          <button type="button" className="sidebar__item sidebar__tenant-trigger"
+            aria-expanded={showTenantPanel} onClick={() => setShowTenantPanel((prev) => !prev)}>
+            <span className="sidebar__label">{selectedClient?.name ?? clientId}</span>
+            <span aria-hidden="true">▾</span>
+          </button>
           <button
-            type="button"
+            type="button" tabIndex={-1} hidden={!showTenantPanel}
             className={`tenant-overlay ${showTenantPanel ? "is-visible" : ""}`}
             onClick={() => setShowTenantPanel(false)}
             aria-label="Close tenant panel"
           />
-          <div
+          <div {...(!showTenantPanel ? { inert: "" } : {})}
             className={`sidebar__tenant-panel ${
               showTenantPanel ? "is-open" : ""
             }`}
@@ -414,65 +429,35 @@ export function Sidebar({
             onNewConversation();
             if (mobileOpen) onMobileClose();
           }}
-          title={collapsed ? "New chat" : undefined}
+          aria-label="New conversation"
+          title={collapsed ? "New conversation" : undefined}
         >
           <span className="sidebar__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <path d="M11 4h2v6h6v2h-6v6h-2v-6H5v-2h6V4z" fill="currentColor" />
             </svg>
           </span>
-          {!collapsed && <span className="sidebar__label">New chat</span>}
+          {!collapsed && <span className="sidebar__label">New conversation</span>}
         </button>
 
         <div className="sidebar__nav-scroll">
           <div className="sidebar__nav-section">
             {!collapsed && (
-              <div className="sidebar__section-label">Control Plane</div>
+              <div className="sidebar__section-label">Supervision</div>
             )}
-            {primaryItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`sidebar__item ${
-                  pathname === item.href ? "sidebar__item--active" : ""
-                }`}
-                onClick={() => {
-                  if (mobileOpen) onMobileClose();
-                }}
-                title={collapsed ? item.label : undefined}
-              >
-                <span className="sidebar__icon" aria-hidden="true">
-                  {item.icon}
-                </span>
-                {!collapsed && <span className="sidebar__label">{item.label}</span>}
-              </Link>
-            ))}
+            {primaryItems.map((item) => navLink(item))}
           </div>
           <div className="sidebar__nav-section">
             <div className="sidebar__divider" aria-hidden="true" />
             {!collapsed && (
-              <div className="sidebar__section-label">Lab</div>
+              <div className="sidebar__section-label">Lab tools</div>
             )}
-            <Link
-              href={labItem.href}
-              className={`sidebar__item ${
-                pathname === labItem.href ? "sidebar__item--active" : ""
-              }`}
-              onClick={() => {
-                if (mobileOpen) onMobileClose();
-              }}
-              title={collapsed ? labItem.label : undefined}
-            >
-              <span className="sidebar__icon" aria-hidden="true">
-                {labItem.icon}
-              </span>
-              {!collapsed && <span className="sidebar__label">{labItem.label}</span>}
-            </Link>
+            {navLink(labItem)}
             {!collapsed ? (
               <button
                 type="button"
                 className={`sidebar__item sidebar__item--meta sidebar__advanced-toggle ${
-                  isAdvancedLabRoute ? "sidebar__item--active" : ""
+                  isAdvancedLabRoute && !advancedLabOpen ? "sidebar__item--active" : ""
                 }`}
                 aria-expanded={advancedLabOpen}
                 onClick={() => setAdvancedLabOpen((open) => !open)}
@@ -494,23 +479,7 @@ export function Sidebar({
             ) : null}
             {advancedLabOpen && !collapsed ? (
               <div className="sidebar__advanced-list">
-                {advancedLabItems.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`sidebar__item sidebar__item--advanced ${
-                      pathname === item.href ? "sidebar__item--active" : ""
-                    }`}
-                    onClick={() => {
-                      if (mobileOpen) onMobileClose();
-                    }}
-                  >
-                    <span className="sidebar__icon" aria-hidden="true">
-                      {item.icon}
-                    </span>
-                    <span className="sidebar__label">{item.label}</span>
-                  </Link>
-                ))}
+                {advancedLabItems.map((item) => navLink(item, true))}
               </div>
             ) : null}
           </div>
@@ -520,26 +489,7 @@ export function Sidebar({
               {!collapsed && (
                 <div className="sidebar__section-label">Admin</div>
               )}
-              {adminItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`sidebar__item ${
-                    pathname === item.href ? "sidebar__item--active" : ""
-                  }`}
-                  onClick={() => {
-                    if (mobileOpen) onMobileClose();
-                  }}
-                  title={collapsed ? item.label : undefined}
-                >
-                  <span className="sidebar__icon" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                  {!collapsed && (
-                    <span className="sidebar__label">{item.label}</span>
-                  )}
-                </Link>
-              ))}
+              {adminItems.map((item) => navLink(item))}
             </div>
           ) : null}
           {showHistoryButton && (
@@ -566,9 +516,12 @@ export function Sidebar({
 
       {!collapsed && (
         <div className="sidebar__footer">
+          <button type="button" className="sidebar__item" onClick={toggleTheme}>
+            <WorkspaceIcon name="sun" />{dark ? "Light appearance" : "Dark appearance"}
+          </button>
           <div className="sidebar__auth">
             {mockAuth ? (
-              <span className="sidebar__auth-button">Mock auth active</span>
+              <span>Mock auth active</span>
             ) : (
               <>
                 <SignedOut>
@@ -585,12 +538,9 @@ export function Sidebar({
               </>
             )}
           </div>
-          <div className="sidebar__info">
-            <span className="sidebar__info-label">Discovery Commerce</span>
-            <span className="sidebar__info-text">Goal-aligned shopping</span>
-          </div>
         </div>
       )}
     </aside>
+    </>
   );
 }

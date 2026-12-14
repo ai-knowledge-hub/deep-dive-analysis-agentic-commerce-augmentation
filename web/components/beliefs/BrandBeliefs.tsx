@@ -205,12 +205,12 @@ export function BrandBeliefs({
                     style={{
                       backgroundColor:
                         typeof belief.confidence !== "number" || !Number.isFinite(belief.confidence)
-                          ? "#94a3b8"
+                          ? "var(--text-muted)"
                           : belief.confidence >= 0.7
-                          ? "#1cc886"
+                          ? "var(--success)"
                           : belief.confidence >= 0.5
-                            ? "#fbbf24"
-                            : "#fb923c",
+                            ? "var(--warning)"
+                            : "var(--caution)",
                     }}
                   />
                   {index < beliefs.length - 1 && <div className="timeline-line" />}
@@ -253,9 +253,9 @@ export function BrandBeliefs({
           font-weight: 600;
           letter-spacing: 0.02em;
           text-transform: uppercase;
-          color: #1cc886;
-          border: 1px solid rgba(28, 200, 134, 0.4);
-          background: rgba(28, 200, 134, 0.08);
+          color: var(--accent);
+          border: 1px solid rgba(var(--ink-rgb), 0.4);
+          background: rgba(var(--ink-rgb), 0.08);
         }
 
         .beliefs__view-toggle {
@@ -265,24 +265,24 @@ export function BrandBeliefs({
 
         .toggle-btn {
           padding: 0.5rem 1rem;
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.05);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 4px;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
           cursor: pointer;
           font-size: 0.875rem;
           transition: all 0.2s;
         }
 
         .toggle-btn:hover {
-          background: rgba(255, 255, 255, 0.1);
-          color: rgba(255, 255, 255, 0.9);
+          background: rgba(var(--ink-rgb), 0.1);
+          color: var(--text-primary);
         }
 
         .toggle-btn.active {
-          background: #1cc886;
-          border-color: #1cc886;
-          color: white;
+          background: var(--accent);
+          border-color: var(--accent);
+          color: var(--bg-primary);
         }
 
         .beliefs__stats {
@@ -291,7 +291,7 @@ export function BrandBeliefs({
           gap: 1rem;
           margin-bottom: 2rem;
           padding-bottom: 1.5rem;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+          border-bottom: 1px solid rgba(var(--ink-rgb), 0.1);
         }
 
         .stat {
@@ -304,13 +304,13 @@ export function BrandBeliefs({
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .stat__value {
           font-size: 1.5rem;
           font-weight: 700;
-          color: #1cc886;
+          color: var(--accent);
         }
 
         .beliefs__timeline {
@@ -336,13 +336,13 @@ export function BrandBeliefs({
           width: 12px;
           height: 12px;
           border-radius: 50%;
-          box-shadow: 0 0 0 4px rgba(28, 200, 134, 0.2);
+          box-shadow: 0 0 0 4px rgba(var(--ink-rgb), 0.2);
         }
 
         .timeline-line {
           width: 2px;
           flex: 1;
-          background: rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.1);
           margin: 0.5rem 0;
         }
 
@@ -360,11 +360,11 @@ export function BrandBeliefs({
         .error-text {
           text-align: center;
           padding: 2rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .error-text {
-          color: #fb923c;
+          color: var(--warning);
         }
 
         .empty-state {
@@ -374,13 +374,13 @@ export function BrandBeliefs({
 
         .empty-state p {
           margin: 0;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .empty-state__subtitle {
           margin-top: 0.5rem;
           font-size: 0.875rem;
-          color: rgba(255, 255, 255, 0.4);
+          color: var(--text-secondary);
         }
       `}</style>
     </div>

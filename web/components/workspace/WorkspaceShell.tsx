@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { WorkspaceList } from "../../lib/workspace";
 import { WorkspaceIcon } from "../workspace-ui/WorkspaceIcons";
+import { useAppearance } from "../workspace-ui/useAppearance";
 import { useWorkspaceFocus } from "../workspace-ui/useWorkspaceFocus";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import "../workspace-ui/workspace-shell.css";
@@ -17,16 +18,7 @@ export function WorkspaceShell({ conversations, activeId, title, subtitle, onNew
   const [navigation, setNavigation] = useState(false);
   const [inspector, setInspector] = useState(false);
   const [assistant, setAssistant] = useState(false);
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    try { setDark(localStorage.getItem("workspace-appearance") === "dark"); }
-    catch { /* Storage may be unavailable in private browsing. */ }
-  }, []);
-  function toggleTheme() {
-    setDark(!dark);
-    try { localStorage.setItem("workspace-appearance", dark ? "light" : "dark"); }
-    catch { /* Keep the in-memory preference. */ }
-  }
+  const { dark, toggleTheme } = useAppearance();
   const [evidenceTarget, setEvidenceTarget] = useState<HTMLDivElement | null>(null);
   const closeNavigation = useCallback(() => setNavigation(false), []);
   const closeInspector = useCallback(() => setInspector(false), []);

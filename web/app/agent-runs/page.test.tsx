@@ -630,6 +630,19 @@ describe("AgentRunsPage timeline presets", () => {
     });
   });
 
+  it("offers a conversation only after an empty list is confirmed", async () => {
+    const user = userEvent.setup();
+    listAgentRunsMock.mockRejectedValueOnce(new Error("Read failed")).mockResolvedValue({ runs: [] });
+    render(<AgentRunsPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Read failed");
+    expect(screen.queryByText(/No runs for this experiment/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No runs for this experiment yet")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Start a conversation" })).toHaveAttribute("href", "/");
+    expect(screen.queryByText("Select a run")).not.toBeInTheDocument();
+    expect(screen.queryByText("Action queue")).not.toBeInTheDocument();
+  });
+
   it("keeps the default run proposal inside the beta release boundary", async () => {
     const user = userEvent.setup();
     const betaBlockedCapabilities = [

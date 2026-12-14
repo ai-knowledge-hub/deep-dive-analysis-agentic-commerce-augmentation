@@ -1,10 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 export function useWorkspaceFocus(
   open: boolean,
   selector: string,
   close: () => void,
   trap = true,
 ) {
+  const closeRef = useRef(close);
+  useEffect(() => { closeRef.current = close; }, [close]);
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
@@ -17,7 +19,8 @@ export function useWorkspaceFocus(
         ),
       ).filter(
         (element) =>
-          !element.closest("[inert], [hidden]") &&
+          !element.closest("[inert], [hidden]") && element.tabIndex >= 0 &&
+          getComputedStyle(element).display !== "none" &&
           (element.tagName === "SUMMARY" ||
             !element.closest("details:not([open])")),
       );
@@ -28,7 +31,7 @@ export function useWorkspaceFocus(
       if (event.defaultPrevented || (event.target instanceof Element && event.target.closest("dialog[open]"))) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        close();
+        closeRef.current();
       }
       if (event.key !== "Tab" || !trap) return;
       const items = elements();
@@ -53,5 +56,5 @@ export function useWorkspaceFocus(
         else document.querySelector<HTMLElement>("[data-workspace-menu]")?.focus();
       }
     };
-  }, [open, selector, close, trap]);
+  }, [open, selector, trap]);
 }

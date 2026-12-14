@@ -136,7 +136,7 @@ function renderSparkline(values: number[]) {
   });
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      <polyline fill="none" stroke="rgba(28, 200, 134, 0.7)" strokeWidth="2" points={points.join(" ")} />
+      <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={points.join(" ")} />
     </svg>
   );
 }

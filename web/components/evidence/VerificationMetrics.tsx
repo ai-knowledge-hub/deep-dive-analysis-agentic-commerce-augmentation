@@ -23,10 +23,10 @@ export function VerificationMetrics({
   const liftPercentage = Math.round(lift * 100);
 
   const getLiftColor = (liftValue: number): string => {
-    if (liftValue >= 50) return "#1cc886"; // green - excellent
-    if (liftValue >= 25) return "#fbbf24"; // yellow - good
-    if (liftValue > 0) return "#fb923c"; // orange - modest
-    return "#ef4444"; // red - negative
+    if (liftValue >= 50) return "var(--success)"; // green - excellent
+    if (liftValue >= 25) return "var(--warning)"; // yellow - good
+    if (liftValue > 0) return "var(--caution)"; // orange - modest
+    return "var(--danger)"; // red - negative
   };
 
   const getLiftLabel = (liftValue: number): string => {
@@ -151,13 +151,13 @@ export function VerificationMetrics({
           margin: 0;
           font-size: 1.125rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
         }
 
         .metrics-subtitle {
           margin: 0;
           font-size: 0.875rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .metrics-grid {
@@ -167,8 +167,8 @@ export function VerificationMetrics({
         }
 
         .metric-card {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.5rem;
           display: flex;
@@ -178,7 +178,7 @@ export function VerificationMetrics({
         }
 
         .metric-card:hover {
-          background: rgba(255, 255, 255, 0.05);
+          background: rgba(var(--ink-rgb), 0.05);
           transform: translateY(-2px);
         }
 
@@ -202,24 +202,24 @@ export function VerificationMetrics({
           font-size: 0.75rem;
           font-weight: 600;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .metric-value {
           font-size: 2rem;
           font-weight: 700;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
           line-height: 1;
         }
 
         .metric-sublabel {
           font-size: 0.75rem;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .lift-visualization {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.5rem;
         }
@@ -233,7 +233,7 @@ export function VerificationMetrics({
         .lift-bar-track {
           width: 100%;
           height: 24px;
-          background: rgba(255, 255, 255, 0.05);
+          background: rgba(var(--ink-rgb), 0.05);
           border-radius: 12px;
           overflow: hidden;
           position: relative;
@@ -253,7 +253,7 @@ export function VerificationMetrics({
           background: linear-gradient(
             90deg,
             transparent,
-            rgba(255, 255, 255, 0.2),
+            rgba(var(--ink-rgb), 0.2),
             transparent
           );
           animation: shimmer 2s infinite;
@@ -272,7 +272,7 @@ export function VerificationMetrics({
           display: flex;
           justify-content: space-between;
           font-size: 0.75rem;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
         }
 
         .metrics-insight {
@@ -286,7 +286,7 @@ export function VerificationMetrics({
           margin: 0 0 0.75rem 0;
           font-size: 0.875rem;
           font-weight: 600;
-          color: #3b82f6;
+          color: var(--info);
           text-transform: uppercase;
         }
 
@@ -294,11 +294,11 @@ export function VerificationMetrics({
           margin: 0;
           font-size: 0.875rem;
           line-height: 1.6;
-          color: rgba(255, 255, 255, 0.85);
+          color: var(--text-primary);
         }
 
         .metrics-insight strong {
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
           font-weight: 600;
         }
       `}</style>

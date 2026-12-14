@@ -990,14 +990,6 @@ function HomePageContent() {
           setHistoryClosing(false);
         }}
       />
-      {isSidebarOpen && (
-        <button
-          type="button"
-          className="sidebar-overlay is-visible"
-          onClick={() => setSidebarOpen(false)}
-          aria-label="Close menu"
-        />
-      )}
       {deleteTargetId && (
         <div className="modal-overlay" role="dialog" aria-modal="true">
           <div className="modal">

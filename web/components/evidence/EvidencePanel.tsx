@@ -78,13 +78,13 @@ export function EvidencePanel({
             margin: 0 0 0.75rem 0;
             font-size: 1.25rem;
             font-weight: 600;
-            color: rgba(255, 255, 255, 0.9);
+            color: var(--text-primary);
           }
 
           .empty-state__description {
             margin: 0 0 1.5rem 0;
             font-size: 0.9375rem;
-            color: rgba(255, 255, 255, 0.6);
+            color: var(--text-secondary);
             max-width: 500px;
             line-height: 1.6;
           }
@@ -955,8 +955,8 @@ export function EvidencePanel({
         }
 
         .evidence-panel {
-          background: rgba(255, 255, 255, 0.02);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.02);
+          border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 12px;
           overflow: hidden;
           display: flex;
@@ -967,8 +967,8 @@ export function EvidencePanel({
         }
 
         .summary-card {
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(var(--ink-rgb), 0.04);
+          border: 1px solid var(--border);
           border-radius: 12px;
           padding: 14px;
           display: flex;
@@ -1005,55 +1005,55 @@ export function EvidencePanel({
         .explain-card__note {
           margin: 0 0 10px;
           font-size: 0.82rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           line-height: 1.45;
         }
 
         .signal-legend {
           margin-top: 10px;
           padding-top: 10px;
-          border-top: 1px solid rgba(255, 255, 255, 0.08);
+          border-top: 1px solid var(--border);
           display: flex;
           gap: 8px;
           flex-wrap: wrap;
           font-size: 0.78rem;
-          color: rgba(255, 255, 255, 0.55);
+          color: var(--text-secondary);
         }
 
         .signal-legend__label {
           text-transform: uppercase;
           letter-spacing: 0.08em;
           font-size: 0.68rem;
-          color: rgba(255, 255, 255, 0.45);
+          color: var(--text-secondary);
         }
 
         .summary-card__title {
           font-size: 0.72rem;
           letter-spacing: 0.08em;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .summary-card__value {
           font-size: 1.1rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
         }
 
         .summary-card__subtle {
           font-size: 0.85rem;
-          color: rgba(140, 255, 208, 0.8);
+          color: var(--accent);
         }
 
         .summary-card__meta {
           font-size: 0.8rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .summary-card__note {
           margin: 0;
           font-size: 0.78rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           line-height: 1.4;
         }
 
@@ -1062,8 +1062,8 @@ export function EvidencePanel({
           flex-direction: column;
           gap: 1rem;
           padding: 1.5rem;
-          background: rgba(255, 255, 255, 0.03);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(var(--ink-rgb), 0.03);
+          border-bottom: 1px solid rgba(var(--ink-rgb), 0.1);
         }
 
         .header-title {
@@ -1076,17 +1076,17 @@ export function EvidencePanel({
           margin: 0;
           font-size: 1.25rem;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.95);
+          color: var(--text-primary);
         }
 
         .header-badge {
           padding: 0.25rem 0.75rem;
-          background: rgba(28, 200, 134, 0.08);
-          border: 1px solid rgba(28, 200, 134, 0.25);
+          background: rgba(var(--ink-rgb), 0.08);
+          border: 1px solid rgba(var(--ink-rgb), 0.25);
           border-radius: 12px;
           font-size: 0.75rem;
           font-weight: 700;
-          color: rgba(140, 255, 208, 0.85);
+          color: var(--accent);
         }
 
         .header-tabs {
@@ -1100,10 +1100,10 @@ export function EvidencePanel({
           align-items: center;
           gap: 0.5rem;
           padding: 0.75rem 1.25rem;
-          background: rgba(255, 255, 255, 0.02);
-          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(var(--ink-rgb), 0.02);
+          border: 1px solid var(--border);
           border-radius: 6px;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
           font-size: 0.875rem;
           font-weight: 600;
           cursor: pointer;
@@ -1112,16 +1112,16 @@ export function EvidencePanel({
         }
 
         .tab:hover:not(:disabled) {
-          background: rgba(255, 255, 255, 0.05);
-          color: rgba(255, 255, 255, 0.9);
-          border-color: rgba(255, 255, 255, 0.2);
+          background: rgba(var(--ink-rgb), 0.05);
+          color: var(--text-primary);
+          border-color: rgba(var(--ink-rgb), 0.2);
         }
 
         .tab--active {
-          background: rgba(12, 20, 18, 0.8);
-          border-color: rgba(28, 200, 134, 0.4);
-          color: rgba(255, 255, 255, 0.95);
-          box-shadow: 0 0 0 1px rgba(28, 200, 134, 0.2);
+          background: var(--bg-secondary);
+          border-color: rgba(var(--ink-rgb), 0.4);
+          color: var(--text-primary);
+          box-shadow: 0 0 0 1px rgba(var(--ink-rgb), 0.2);
         }
 
         .tab:disabled {
@@ -1131,15 +1131,15 @@ export function EvidencePanel({
 
         .tab-badge {
           padding: 0.125rem 0.5rem;
-          background: rgba(255, 255, 255, 0.08);
+          background: rgba(var(--ink-rgb), 0.08);
           border-radius: 8px;
           font-size: 0.75rem;
           font-weight: 700;
         }
 
         .tab--active .tab-badge {
-          background: rgba(28, 200, 134, 0.15);
-          color: rgba(140, 255, 208, 0.9);
+          background: rgba(var(--ink-rgb), 0.15);
+          color: var(--accent);
         }
 
         .tab-indicator {
@@ -1236,8 +1236,8 @@ export function EvidencePanel({
 
         .explain-card,
         .action-card {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(var(--ink-rgb), 0.03);
+          border: 1px solid var(--border);
           border-radius: 10px;
           padding: 1.25rem;
           display: flex;
@@ -1251,7 +1251,7 @@ export function EvidencePanel({
           font-size: 0.8rem;
           text-transform: uppercase;
           letter-spacing: 0.08em;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
           font-weight: 600;
         }
 
@@ -1267,20 +1267,20 @@ export function EvidencePanel({
           gap: 0.5rem;
           align-items: center;
           font-size: 0.75rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .histogram__bar {
           height: 6px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.05);
+          background: rgba(var(--ink-rgb), 0.05);
           overflow: hidden;
         }
 
         .histogram__fill {
           display: block;
           height: 100%;
-          background: rgba(28, 200, 134, 0.5);
+          background: rgba(var(--ink-rgb), 0.5);
         }
 
         .winner-list {
@@ -1293,13 +1293,13 @@ export function EvidencePanel({
           display: flex;
           justify-content: space-between;
           font-weight: 600;
-          color: rgba(255, 255, 255, 0.85);
+          color: var(--text-primary);
         }
 
         .winner-item__reason {
           margin: 0;
           font-size: 0.85rem;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .signal-columns {
@@ -1320,7 +1320,7 @@ export function EvidencePanel({
         .signal-heading {
           font-size: 0.75rem;
           text-transform: uppercase;
-          color: rgba(255, 255, 255, 0.5);
+          color: var(--text-secondary);
           margin-bottom: 0.5rem;
         }
 
@@ -1338,9 +1338,9 @@ export function EvidencePanel({
         .signal-chip {
           padding: 0.3rem 0.6rem;
           border-radius: 8px;
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          color: rgba(255, 255, 255, 0.78);
+          background: rgba(var(--ink-rgb), 0.04);
+          border: 1px solid var(--border);
+          color: var(--text-primary);
           font-size: 0.75rem;
           text-transform: none;
           letter-spacing: 0.01em;
@@ -1354,26 +1354,26 @@ export function EvidencePanel({
         }
 
         .signal-chip.muted {
-          background: rgba(255, 255, 255, 0.03);
-          border-color: rgba(255, 255, 255, 0.08);
-          color: rgba(255, 255, 255, 0.55);
+          background: rgba(var(--ink-rgb), 0.03);
+          border-color: rgba(var(--ink-rgb), 0.08);
+          color: var(--text-secondary);
         }
 
         .signal-chip.neutral {
-          background: rgba(255, 255, 255, 0.05);
-          border-color: rgba(255, 255, 255, 0.12);
-          color: rgba(255, 255, 255, 0.68);
+          background: rgba(var(--ink-rgb), 0.05);
+          border-color: rgba(var(--ink-rgb), 0.12);
+          color: var(--text-secondary);
         }
 
         .action-card__text {
           font-size: 0.9rem;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
           margin: 0;
         }
 
         .action-card__note {
           font-size: 0.8rem;
-          color: rgba(140, 255, 208, 0.8);
+          color: var(--accent);
           margin: 0;
         }
 
@@ -1390,26 +1390,26 @@ export function EvidencePanel({
           margin: 0;
           font-size: 0.88rem;
           line-height: 1.6;
-          color: rgba(255, 255, 255, 0.7);
+          color: var(--text-secondary);
           white-space: pre-wrap;
         }
 
         .copy-link {
-          color: rgba(140, 255, 208, 0.85);
+          color: var(--accent);
           text-decoration: none;
           font-weight: 600;
           font-size: 0.8rem;
         }
 
         .copy-link:hover {
-          color: rgba(140, 255, 208, 1);
+          color: var(--accent);
           text-decoration: underline;
         }
 
         .tab-empty {
           padding: 4rem 2rem;
           text-align: center;
-          color: rgba(255, 255, 255, 0.6);
+          color: var(--text-secondary);
         }
 
         .tab-empty p {
@@ -1418,7 +1418,7 @@ export function EvidencePanel({
 
         .tab-empty__hint {
           font-size: 0.875rem;
-          color: rgba(255, 255, 255, 0.4);
+          color: var(--text-secondary);
         }
       `}</style>
     </>

@@ -18,6 +18,8 @@ vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({ user: { id: "user-a" } }),
 }));
 
+vi.mock("../../components/tenant/TenantProvider", () => ({ useTenant: () => ({ clientId: "tenant" }) }));
+
 vi.mock("../../components/layout/Sidebar", () => ({
   Sidebar: () => null,
 }));
@@ -120,6 +122,41 @@ describe("InboxPage", () => {
         ],
       };
     });
+  });
+
+  it("shows an all-clear only after a successful read, and replaces it on failed refresh", async () => {
+    let finish!: (data: { runs: never[] }) => void;
+    listAgentRunsMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ runs: [] });
+    const user = userEvent.setup();
+    render(<InboxPage />);
+    expect(screen.getByRole("status")).toHaveTextContent("Checking recent runs");
+    finish({ runs: [] });
+    expect(await screen.findByText("Nothing needs your attention")).toBeVisible();
+    expect(screen.queryByText("Critical")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Nothing needs your attention")).toBeVisible();
+  });
+
+  it("flags incomplete approvals even if no queue items could be built", async () => {
+    listAgentRunsMock.mockResolvedValue({ runs: [{ id: "waiting", requires_approval: true, status: "planned" }] });
+    getAgentRunMock.mockRejectedValue(new Error("Unavailable"));
+    getAgentRunEventsMock.mockResolvedValue({ events: [] });
+    render(<InboxPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Some run details are missing");
+    expect(screen.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
+  });
+
+  it("keeps recent activity visible when the event check is partial", async () => {
+    listAgentRunsMock.mockResolvedValue({ runs: [{ id: "active", status: "running" }] });
+    getAgentRunEventsMock.mockRejectedValue(new Error("Events unavailable"));
+    render(<InboxPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Some run details are missing");
+    expect(screen.getByText("Continue supervision")).toBeVisible();
+    expect(screen.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
   });
 
   it("renders urgency groups from bounded run detail and event data", async () => {
