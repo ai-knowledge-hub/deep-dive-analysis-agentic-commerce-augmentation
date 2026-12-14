@@ -72,7 +72,7 @@ export function ExperimentHistoryPanel({
     variantLabelById.get(variantId) ?? "Selected variant";
 
   return (
-    <section className="panel__card panel__card--secondary panel__card--full-row">
+    <section id="experiment-history" tabIndex={-1} className="panel__card panel__card--secondary panel__card--full-row">
       <div className="panel__header">
         <h3>History</h3>
         <div className="panel__meta">

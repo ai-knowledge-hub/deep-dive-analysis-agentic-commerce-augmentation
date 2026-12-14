@@ -44,7 +44,7 @@ import {
 } from "../../lib/api";
 import { formatOperatorIdentifier } from "../../lib/operatorDisplayLanguage";
 import { Sidebar } from "../../components/layout/Sidebar";
-import { ControlPlaneBriefing } from "../../components/layout/ControlPlaneBriefing";
+import { formatAgentRunLabel } from "../../components/agent-runs/agentRunLabels";
 import { WorkspaceState } from "../../components/layout/WorkspaceState";
 import { DetailHeader } from "../../components/layout/DetailHeader";
 import { OperatorConsoleChat } from "../../components/agent/OperatorConsoleChat";
@@ -195,6 +195,7 @@ function AgentRunsPageContent() {
   const selectionScopeRef = useRef({ runId: selectedRunId, userId });
   selectionScopeRef.current = { runId: selectedRunId, userId };
   const selectedReadGeneration = useRef(0);
+  const focusAfterSelection = useRef<string | null>(null);
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [selectedRun, setSelectedRun] = useState<AgentRun | null>(null);
   const [externalAgentJob, setExternalAgentJob] =
@@ -732,10 +733,13 @@ function AgentRunsPageContent() {
     return () => window.clearTimeout(timeout);
   }, [copyLinkNotice]);
 
-  const selectedSummary = useMemo(() => {
-    if (!selectedRun) return null;
-    return `${selectedRun.status ?? "unknown"} · ${selectedRun.state ?? "unknown"}`;
-  }, [selectedRun]);
+  useEffect(() => {
+    if (!selectedRun || selectedRun.id !== selectedRunId || focusAfterSelection.current !== selectedRunId) return;
+    focusAfterSelection.current = null;
+    const guide = document.getElementById("run-guidance");
+    guide?.focus({ preventScroll: true });
+    guide?.scrollIntoView({ block: "start" });
+  }, [selectedRun, selectedRunId]);
 
   const runCounters = useMemo(() => {
     const counters = {
@@ -1237,8 +1241,8 @@ function AgentRunsPageContent() {
         guardrails: [] as string[],
         hint:
           approved > 0
-            ? "No proposed actions left. Use Start/Step to execute approved queue."
-            : "No proposed actions. Refresh to sync runtime proposals.",
+            ? "Check the approved actions and budget before continuing."
+            : "No actions are waiting for approval. Check the run mode and budget before continuing.",
       };
     }
     const guardrails = getGuardrailReasonsForAction(next);
@@ -1248,7 +1252,7 @@ function AgentRunsPageContent() {
       hint:
         guardrails.length > 0
           ? "Review the blocked reasons before approval."
-          : "Ready to approve and continue execution.",
+          : "Review the proposed action before approving it.",
     };
   }, [actions, getGuardrailReasonsForAction]);
 
@@ -1375,7 +1379,7 @@ function AgentRunsPageContent() {
         <div className="detail">
           <DetailHeader
             title="Runs"
-            subtitle={selectedSummary || "Review progress, decisions and evidence"}
+            subtitle={selectedRun ? formatAgentRunLabel(selectedRun) : "Review progress, decisions and evidence"}
             onMenu={() => setSidebarOpen(true)}
             backLabel={chatHref ? "Back to chat" : "Open experiments"}
             onBack={() => router.push(chatHref ?? "/experiments")}
@@ -1392,47 +1396,17 @@ function AgentRunsPageContent() {
           />
 
           {!selectedRunId && runs.length === 0 ? runListState(userId, loading, error, loadRuns, Boolean(experimentIdParam), chatHref) : <>
-          <ControlPlaneBriefing
-            label="Execution"
-            title="Runs briefing"
-            subtitle="Agents propose actions, guardrails shape what can execute, and operator chat explains the current state."
-            summary={
-              selectedRun
-                ? `Selected run is ${selectedRun.status ?? "unknown"} at ${selectedRun.state ?? "unknown"} state. Use the queue, timeline, and chat together before changing execution posture.`
-                : "Select a run to inspect its queue, timeline, and policy posture. This workspace is the primary place to understand why the runtime is doing what it is doing."
-            }
-            metrics={[
-              { label: "Total", value: runCounters.total },
-              {
-                label: "Approvals",
-                value: runCounters.approvals,
-                tone: runCounters.approvals > 0 ? "warning" : "default",
-              },
-              { label: "Running", value: runCounters.running },
-              {
-                label: "Failed",
-                value: runCounters.failed,
-                tone: runCounters.failed > 0 ? "warning" : "default",
-              },
-            ]}
-            error={error}
-          />
-
-          <RunStartGuide
-            selectedRun={selectedRun}
-            nextRecommendedAction={nextRecommendedAction}
-            loading={loading}
-            onApprove={(actionId) => {
-              void handleDecision(actionId, "approve");
-            }}
-            onOpenInterventions={() => {
-              if (selectedRun?.id) router.push(`/interventions?run_id=${selectedRun.id}`);
-            }}
-            onStart={() => {
-              void handleRunControl("start");
-            }}
-            onReviewAction={focusSelectedActionDetail}
-          />
+          {error && <div role="alert" className="panel__notice panel__notice--error">{error}</div>}
+          {selectedRun && selectedRun.id === selectedRunId ? (
+            <RunStartGuide
+              selectedRun={selectedRun}
+              nextRecommendedAction={nextRecommendedAction}
+              loading={loading}
+              onApprove={(actionId) => void handleDecision(actionId, "approve")}
+              onOpenInterventions={() => router.push(`/interventions?run_id=${encodeURIComponent(selectedRun.id)}`)}
+              onReviewAction={focusSelectedActionDetail}
+            />
+          ) : selectedRunId && !error ? <p role="status">Loading the selected run…</p> : null}
 
           <div className="agent-workspace">
             <section className="control-surface agent-workspace__rail">
@@ -1441,24 +1415,27 @@ function AgentRunsPageContent() {
                 selectedRunId={selectedRunId}
                 runCounters={runCounters}
                 onSelectRun={(runId) => {
+                  focusAfterSelection.current = runId !== selectedRunId ? runId : null;
                   setSelectedRunId(runId);
                   setSelectedEventId(null);
                 }}
               />
-              <OperatorConsoleChat
-                run={selectedRun}
-                actions={actions}
-                events={runEvents}
-                userId={userId}
-                selectedAction={selectedAction}
-                nextRecommendedAction={nextRecommendedAction}
-                onJumpToNextAction={() => {
-                  if (nextRecommendedAction.action?.id) {
-                    focusSelectedActionDetail(nextRecommendedAction.action.id);
-                  }
-                }}
-                onCommandCommitted={() => Promise.all([loadSelected(), loadRuns()]).then(() => undefined)}
-              />
+              <div id="run-chat" tabIndex={-1}>
+                <OperatorConsoleChat
+                  run={selectedRun}
+                  actions={actions}
+                  events={runEvents}
+                  userId={userId}
+                  selectedAction={selectedAction}
+                  nextRecommendedAction={nextRecommendedAction}
+                  onJumpToNextAction={() => {
+                    if (nextRecommendedAction.action?.id) {
+                      focusSelectedActionDetail(nextRecommendedAction.action.id);
+                    }
+                  }}
+                  onCommandCommitted={() => Promise.all([loadSelected(), loadRuns()]).then(() => undefined)}
+                />
+              </div>
             </section>
 
             <section className="control-surface agent-workspace__main">
@@ -1475,14 +1452,12 @@ function AgentRunsPageContent() {
                 onRefresh={() => void completionControl.refreshSelected()}
                 onRepair={() => void completionControl.repairSelected()}
               />
-              <section className="control-section">
+              <section id="run-actions" tabIndex={-1} className="control-section">
                 <div className="control-section__header">
                   <div>
-                    <span className="control-section__eyebrow">Queue</span>
                     <h3 className="control-section__title">Action queue</h3>
                     <div className="control-section__summary">
-                      Review the next proposed action first. Runtime controls and registry detail
-                      stay available when you need them.
+                      Review the next proposed action first. Check decisions and budget limits here.
                     </div>
                   </div>
                   <div className="panel__meta agent-queue-controls">
@@ -1512,13 +1487,9 @@ function AgentRunsPageContent() {
                   </div>
                 </div>
 
-                {!selectedRun && (
-                  <div className="panel__muted">Select a run to see details.</div>
-                )}
-
                 {selectedRun && (
                   <>
-                    <details className="panel__details agent-runtime-details">
+                    <details id="run-controls" tabIndex={-1} className="panel__details agent-runtime-details">
                       <summary className="panel__details-summary">
                         Advanced runtime details
                       </summary>

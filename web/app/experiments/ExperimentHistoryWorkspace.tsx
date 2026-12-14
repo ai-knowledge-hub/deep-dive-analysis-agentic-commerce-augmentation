@@ -46,7 +46,7 @@ import { ExperimentSchedulingPanel } from "../../components/experiments/Experime
 import { ExperimentValidationPanel, describeValidationEvidence } from "../../components/experiments/ExperimentValidationPanel";
 import { GeneratedQueryPreviewPanel } from "../../components/experiments/GeneratedQueryPreviewPanel";
 import { LabVariantAutomationPanel } from "../../components/experiments/LabVariantAutomationPanel";
-import { LabLoopPanel } from "../../components/experiments/LabLoopPanel";
+import { LabLoopPanel, nextExperimentStep } from "../../components/experiments/LabLoopPanel";
 import { OrchestratorRecommendationsPanel } from "../../components/experiments/OrchestratorRecommendationsPanel";
 import { QueryGenerationPanel } from "../../components/experiments/QueryGenerationPanel";
 import { VariantRunPanel } from "../../components/experiments/VariantRunPanel";
@@ -139,7 +139,6 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
   const [variantSecondaryActionsOpen, setVariantSecondaryActionsOpen] = useState(false);
   const [recommendationsOpen, setRecommendationsOpen] = useState(false);
   const [labShowManualControls, setLabShowManualControls] = useState(false);
-  const [labAutoRunEnabled, setLabAutoRunEnabled] = useState(true);
   const [experimentForm, setExperimentForm] = useState({
     name: "",
     batteryId: "",
@@ -246,6 +245,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     payload: draftPayload,
   });
   const variantsSectionRef = useRef<HTMLElement | null>(null);
+  const runSettingsRef = useRef<HTMLHeadingElement | null>(null);
   const setupSectionRef = useRef<HTMLElement | null>(null);
   const runsSectionRef = useRef<HTMLDivElement | null>(null);
   const metricsSectionRef = useRef<HTMLElement | null>(null);
@@ -895,71 +895,6 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
   }, [metrics]);
   const beliefsRef = useRef<HTMLElement | null>(null);
 
-  const labLoopSteps = useMemo(() => {
-    const hypothesisReady = Boolean(
-      selectedExperiment?.hypothesis ||
-        experimentForm.hypothesis.trim().length > 0,
-    );
-    const batteryReady = Boolean(
-      selectedExperiment?.battery_id || experimentForm.batteryId,
-    );
-    const runActive = Boolean(runningVariantId);
-    const runReady = runs.length > 0 || Boolean(selectedExperiment?.last_run_at);
-    const analyzeReady = metrics.length > 0;
-    const beliefReady = analyzeReady;
-    const nextReady = Boolean(nextTest || recommendations.length > 0);
-
-    return [
-      {
-        label: "World state",
-        status: brandId ? "Ready" : "Select brand",
-        tone: brandId ? "ready" : "pending",
-      },
-      {
-        label: "Test idea",
-        status: hypothesisReady ? "Ready" : "Draft",
-        tone: hypothesisReady ? "ready" : "pending",
-      },
-      {
-        label: "Battery",
-        status: batteryReady ? "Linked" : "Pending",
-        tone: batteryReady ? "ready" : "pending",
-      },
-      {
-        label: "Run",
-        status: runActive ? "Running" : runReady ? "Ready" : "Pending",
-        tone: runActive ? "active" : runReady ? "ready" : "pending",
-      },
-      {
-        label: "Analyze",
-        status: analyzeReady ? "Ready" : "Pending",
-        tone: analyzeReady ? "ready" : "pending",
-      },
-      {
-        label: "Belief",
-        status: beliefReady ? "Updated" : "Pending",
-        tone: beliefReady ? "ready" : "pending",
-      },
-      {
-        label: "Next test",
-        status: nextReady ? "Queued" : "Pending",
-        tone: nextReady ? "ready" : "pending",
-      },
-    ];
-  }, [
-    brandId,
-    experimentForm.batteryId,
-    experimentForm.hypothesis,
-    metrics.length,
-    nextTest,
-    recommendations.length,
-    runningVariantId,
-    runs.length,
-    selectedExperiment?.battery_id,
-    selectedExperiment?.hypothesis,
-    selectedExperiment?.last_run_at,
-  ]);
-
   const validationEvidence = describeValidationEvidence(validationSummary);
 
   const hasValidationSignals =
@@ -1068,7 +1003,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     return map;
   }, [hypotheses]);
 
-  const experimentFlowSteps = useMemo(() => {
+  const activeFlowSteps = useMemo(() => {
     const phases = executionState?.phases ?? {};
     const phaseDone = (name: string, fallback: boolean) =>
       typeof phases[name]?.done === "boolean" ? Boolean(phases[name]?.done) : fallback;
@@ -1117,12 +1052,6 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     selectedExperiment?.last_run_at,
     variants.length,
   ]);
-
-  const labFlowSteps = useMemo(() => {
-    return experimentFlowSteps;
-  }, [experimentFlowSteps]);
-
-  const activeFlowSteps = labMode === "lab" ? labFlowSteps : experimentFlowSteps;
 
   const currentFlowStep = useMemo(
     () => activeFlowSteps.find((step) => !step.done)?.id ?? 8,
@@ -1214,72 +1143,16 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     variantSourceMode,
   ]);
 
-  const nextFlowAction = useMemo(() => {
-    const hasBatteryAndQueries = Boolean(experimentForm.batteryId) && queries.length > 0;
-    if (!hasBatteryAndQueries && setupFlowCollapsed) {
-      return {
-        label: "Expand setup and start Step 1",
-        helper: "Start by creating a battery and generating queries.",
-        action: "expand_setup" as const,
-      };
-    }
-    if (!hasBatteryAndQueries) {
-      return {
-        label: "Finish battery setup",
-        helper: "Create/select battery, generate queries, and save enabled queries.",
-        action: "scroll_setup" as const,
-      };
-    }
-    if (!selectedExperimentId) {
-      return {
-        label: "Continue to variants (auto context)",
-        helper: "Experiment context auto-initializes when you generate or add a variant.",
-        action: "scroll_variants" as const,
-      };
-    }
-    if (!executionState?.phases?.retrieval_snapshots_ready?.done) {
-      return {
-        label: "Save evidence set (Step 2)",
-        helper: "Run the baseline or control variant to save comparable evidence.",
-        action: "run_first_variant" as const,
-      };
-    }
-    if (variants.length === 0) {
-      return {
-        label: "Create variants (Step 5)",
-        helper: "Generate copy variants from saved evidence and test ideas.",
-        action: "scroll_variants" as const,
-      };
-    }
-    if (!executionState?.phases?.experiment_run_completed?.done) {
-      return {
-        label: "Complete experiment run (Step 6)",
-        helper: "Run a variant across the linked battery queries.",
-        action: "run_first_variant" as const,
-      };
-    }
-    if (!hasValidationSignals) {
-      return {
-        label: "Review validation evidence (Step 7)",
-        helper: validationEvidence.message,
-        action: "open_validation" as const,
-      };
-    }
-    return {
-      label: "Generate next variants (Step 8)",
-      helper: "Use loop evidence to iterate on the next candidate copy.",
-      action: "generate_next_variant" as const,
-    };
-  }, [
-    executionState?.phases,
-    experimentForm.batteryId,
+  const nextFlowAction = nextExperimentStep({
+    hasProduct: Boolean(productId),
+    selected: Boolean(selectedExperimentId),
+    batteryReady: batteryReadyForRun && queries.length > 0,
+    variantsReady: canRunVariantTests && variants.length > 0,
+    runComplete: activeFlowSteps.find((step) => step.id === 6)?.done ?? false,
     hasValidationSignals,
-    queries.length,
-    selectedExperimentId,
-    setupFlowCollapsed,
-    validationEvidence.message,
-    variants,
-  ]);
+    validationMessage: validationEvidence.message,
+    running: Boolean(runningVariantId),
+  });
 
   const metricsHistory = useMemo(() => {
     return [...metrics]
@@ -1358,7 +1231,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
   }, [productId, runs, selectedExperiment?.product_id, simulationDetails]);
 
   const focusBeliefsSection = useCallback(() => {
-    beliefsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    beliefsRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
     beliefsRef.current?.focus({ preventScroll: true });
   }, []);
 
@@ -1378,7 +1251,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     setSetupFlowCollapsed(false);
     window.setTimeout(() => {
       setupSectionRef.current?.scrollIntoView({
-        behavior: "smooth",
+        behavior: "auto",
         block: "start",
       });
       setupSectionRef.current?.focus({ preventScroll: true });
@@ -1387,7 +1260,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
 
   const focusVariantsSection = useCallback(() => {
     variantsSectionRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: "auto",
       block: "start",
     });
     variantsSectionRef.current?.focus({ preventScroll: true });
@@ -1395,7 +1268,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
 
   const focusRunsSection = useCallback(() => {
     runsSectionRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: "auto",
       block: "start",
     });
     runsSectionRef.current?.focus({ preventScroll: true });
@@ -1403,50 +1276,39 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
 
   const focusMetricsSection = useCallback(() => {
     metricsSectionRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: "auto",
       block: "start",
     });
     metricsSectionRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const handleRunNextFlowAction = useCallback(() => {
+  function handleRunNextFlowAction() {
     switch (nextFlowAction.action) {
-      case "expand_setup":
+      case "setup":
         focusSetupSection();
         return;
-      case "scroll_setup":
-        focusSetupSection();
-        return;
-      case "scroll_variants":
+      case "variants":
         focusVariantsSection();
         return;
-      case "run_first_variant":
-        if (variants[0]?.id) {
-          void handleRunVariant(variants[0].id);
-          return;
-        }
-        focusVariantsSection();
+      case "settings":
+        runSettingsRef.current?.focus({ preventScroll: true });
+        runSettingsRef.current?.scrollIntoView({ block: "start" });
         return;
-      case "open_validation":
+      case "validation":
         router.push(validationHref);
         return;
-      case "generate_next_variant":
-        focusVariantsSection();
-        void handleGenerateLoopVariants();
+      case "metrics":
+        focusMetricsSection();
         return;
-      default:
-        return;
+      case "history":
+        openHistorySection();
     }
-  }, [
-    handleGenerateLoopVariants,
-    handleRunVariant,
-    focusSetupSection,
-    focusVariantsSection,
-    nextFlowAction.action,
-    router,
-    validationHref,
-    variants,
-  ]);
+  }
+
+  function openHistorySection() {
+    setHistoryCollapsed(false);
+    window.requestAnimationFrame(() => document.getElementById("experiment-history")?.focus());
+  }
 
   const metricsTrend = useMemo(() => {
     if (!metrics.length) return [];
@@ -1558,6 +1420,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
               <div className="summary-card__toggle">
                 <button
                   type="button"
+                  aria-pressed={labMode === "lab"}
                   className={`summary-card__toggle-btn product__tooltip tooltip--below ${
                     labMode === "lab" ? "is-active" : ""
                   }`}
@@ -1565,12 +1428,13 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
                     setLabMode("lab");
                     setLabShowManualControls(false);
                   }}
-                  data-tooltip="Lab mode follows the automation-first path with optional auto-run."
+                  data-tooltip="Lab mode guides setup and helps generate variants."
                 >
                   Lab mode
                 </button>
                 <button
                   type="button"
+                  aria-pressed={labMode === "manual"}
                   className={`summary-card__toggle-btn product__tooltip tooltip--below ${
                     labMode === "manual" ? "is-active" : ""
                   }`}
@@ -1585,7 +1449,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
               </div>
             }
           />
-          <div className="detail__stack">
+          <div className="detail__stack experiment-stack">
             {runIdParam ? (
               <section className="panel__notice panel__notice--info">
                 <strong>Run context preserved:</strong> this experiment view was opened from the
@@ -1602,14 +1466,11 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
               </section>
             ) : null}
             <section className="panel__notice panel__notice--info">
-              <strong>Lab signals only:</strong> Experiment results are screening
-              signals from simulated judges. Use them to prioritize what to test
-              next.
+              <strong>Simulated results.</strong> Use these scores to choose what to test with real buyers.
             </section>
             {showRestorePrompt ? (
-              <section className="panel__notice panel__notice--info">
-                <strong>Restore last session?</strong> Your last experiment draft
-                is available.
+              <section className="experiment-restore">
+                <strong>Resume your last experiment draft?</strong>
                 <div className="panel__actions">
                   <button
                     type="button"
@@ -1636,11 +1497,13 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
               runCount={runs.length}
               metricCount={metrics.length}
               beliefCount={beliefCount}
-              labAutoRunEnabled={labAutoRunEnabled}
               showManualControls={showManualControls}
               currentFlowStep={currentFlowStep}
               activeFlowSteps={activeFlowSteps}
-              labLoopSteps={labLoopSteps}
+              onSetup={focusSetupSection}
+              onVariants={focusVariantsSection}
+              onMetrics={focusMetricsSection}
+              onHistory={openHistorySection}
               lastRun={lastRun}
               variantLabelById={variantLabelById}
               latestBelief={latestBelief}
@@ -1650,7 +1513,6 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
               showValidationCheckpoint={
                 labMode === "lab" && runs.length > 0 && !hasValidationSignals
               }
-              onLabAutoRunEnabledChange={setLabAutoRunEnabled}
               onShowManualControlsChange={setLabShowManualControls}
               onSwitchToManual={() => {
                 setLabMode("manual");
@@ -1670,7 +1532,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
               onOpenRuns={() => router.push(runsWorkspaceHref)}
             />
           {formError ? (
-            <div className="panel__notice panel__notice--error">{formError}</div>
+            <div role="alert" className="panel__notice panel__notice--error">{formError}</div>
           ) : null}
           <ExperimentSetupFlowPanel
             ref={setupSectionRef}
@@ -1857,6 +1719,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
                 </>
               )}
               <VariantRunPanel
+                headingRef={runSettingsRef}
                 labMode={labMode}
                 showManualControls={showManualControls}
                 variants={variants}

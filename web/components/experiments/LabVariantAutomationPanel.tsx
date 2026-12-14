@@ -40,7 +40,7 @@ export function LabVariantAutomationPanel({
 
   return (
     <section className="panel__notice panel__notice--info">
-      <strong>Lab iteration path:</strong> generate candidates, create the selected one, then run it.
+      Generate a draft, then review it before creating and running a test.
       <div className="panel__actions panel__actions--priority">
         <button
           type="button"
@@ -53,8 +53,8 @@ export function LabVariantAutomationPanel({
           {isGenerating
             ? "Generating candidates…"
             : hasValidationSignals
-              ? "Generate candidate from loop evidence"
-              : "Generate cold-start candidate"}
+              ? "Generate a draft from evidence"
+              : "Generate a first draft"}
         </button>
         <button
           type="button"

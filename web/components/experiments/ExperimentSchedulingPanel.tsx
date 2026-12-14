@@ -30,7 +30,7 @@ export function ExperimentSchedulingPanel({
   };
 
   return (
-    <section className="panel__card panel__card--secondary panel__card--full-row">
+    <section id="experiment-schedule" tabIndex={-1} className="panel__card panel__card--secondary panel__card--full-row">
       <div className="panel__header">
         <h3>Scheduling</h3>
       </div>
