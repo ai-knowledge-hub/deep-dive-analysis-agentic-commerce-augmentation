@@ -43,7 +43,7 @@ import { ExperimentBeliefUnlockPanel } from "../../components/experiments/Experi
 import { ExperimentSetupFlowPanel } from "../../components/experiments/ExperimentSetupFlowPanel";
 import { ExperimentMetricsPanel } from "../../components/experiments/ExperimentMetricsPanel";
 import { ExperimentSchedulingPanel } from "../../components/experiments/ExperimentSchedulingPanel";
-import { ExperimentValidationPanel } from "../../components/experiments/ExperimentValidationPanel";
+import { ExperimentValidationPanel, describeValidationEvidence } from "../../components/experiments/ExperimentValidationPanel";
 import { GeneratedQueryPreviewPanel } from "../../components/experiments/GeneratedQueryPreviewPanel";
 import { LabVariantAutomationPanel } from "../../components/experiments/LabVariantAutomationPanel";
 import { LabLoopPanel } from "../../components/experiments/LabLoopPanel";
@@ -960,6 +960,8 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     selectedExperiment?.last_run_at,
   ]);
 
+  const validationEvidence = describeValidationEvidence(validationSummary);
+
   const hasValidationSignals =
     (validationSummary?.total_logged ?? 0) > 0 ||
     (validationSummary?.verified_runs ?? 0) > 0;
@@ -987,9 +989,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
       typeof metricValues.avg_score === "number"
         ? metricValues.avg_score.toFixed(3)
         : "—";
-    const validationState = hasValidationSignals
-      ? `Started · ${validationSummary?.verified_runs ?? 0} verified`
-      : "Pending";
+    const validationState = validationEvidence.status;
     const snapshotVersion =
       typeof latestRunEntry?.snapshot_version === "number"
         ? latestRunEntry.snapshot_version
@@ -1006,12 +1006,11 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
       snapshotVersion,
     };
   }, [
-    hasValidationSignals,
     metrics,
     queryMap,
     runs,
     selectedExperiment?.protocol_snapshot_version,
-    validationSummary?.verified_runs,
+    validationEvidence.status,
     variants,
   ]);
 
@@ -1102,7 +1101,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
       { id: 4, label: "Test ideas ready", done: hypothesesReady },
       { id: 5, label: "Variants ready", done: variantsReady },
       { id: 6, label: "Experiment run completed", done: runCompleted },
-      { id: 7, label: "Validation completed", done: validated },
+      { id: 7, label: "Observed validation logged", done: validated },
       { id: 8, label: "Belief score updated", done: posteriorUpdated },
     ];
   }, [
@@ -1261,8 +1260,8 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     }
     if (!hasValidationSignals) {
       return {
-        label: "Validate in Validation module (Step 7)",
-        helper: "Add synthetic and/or observed validation before final decisions.",
+        label: "Review validation evidence (Step 7)",
+        helper: validationEvidence.message,
         action: "open_validation" as const,
       };
     }
@@ -1278,6 +1277,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
     queries.length,
     selectedExperimentId,
     setupFlowCollapsed,
+    validationEvidence.message,
     variants,
   ]);
 
@@ -1646,6 +1646,7 @@ function ExperimentsPageContent({ linkedExperiment, onExperimentChanged }: Props
               latestBelief={latestBelief}
               latestBeliefSummary={latestBeliefSummary}
               nextFlowAction={nextFlowAction}
+              validationCheckpointText={validationEvidence.message}
               showValidationCheckpoint={
                 labMode === "lab" && runs.length > 0 && !hasValidationSignals
               }

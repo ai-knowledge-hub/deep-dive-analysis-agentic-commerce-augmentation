@@ -3,6 +3,8 @@
 import React from "react";
 import type { ValidationSummary } from "../../lib/types";
 import { DiagnosticPanel } from "../diagnostics/DiagnosticPanel";
+import { describeValidationEvidence } from "./validationEvidence";
+export { describeValidationEvidence } from "./validationEvidence";
 
 type Props = {
   clientId?: string;
@@ -21,6 +23,7 @@ export function ExperimentValidationPanel({
   onOpenValidation,
   onBackToVariants,
 }: Props) {
+  const evidence = describeValidationEvidence(validationSummary);
   return (
     <>
     {clientId && experimentId && <DiagnosticPanel clientId={clientId} experimentId={experimentId} />}
@@ -32,23 +35,23 @@ export function ExperimentValidationPanel({
             hasValidationSignals ? "panel__badge--success" : "panel__badge--secondary"
           }`}
         >
-          {hasValidationSignals ? "Validation started" : "Validation pending"}
+          {evidence.status}
         </span>
       </div>
       <p className="panel__muted">
-        Validation is required to ground lab signals with observed evidence and build decision trust.
+        {evidence.message}
       </p>
       <div className="panel__meta panel__meta--stack">
         <span className="panel__muted">
-          Logged: {validationSummary?.total_logged ?? 0} · Verified:{" "}
-          {validationSummary?.verified_runs ?? 0} · Accuracy:{" "}
-          {typeof validationSummary?.accuracy === "number"
+          Observed logs: {validationSummary?.total_logged ?? "—"} · Marked verified:{" "}
+          {validationSummary?.verified_runs ?? "—"} · Accuracy:{" "}
+          {(validationSummary?.verified_runs ?? 0) > 0 && typeof validationSummary?.accuracy === "number"
             ? `${Math.round(validationSummary.accuracy * 100)}%`
             : "—"}
         </span>
         <span className="panel__muted">
-          Observed logs: {validationSummary?.observed_signals_logged ?? 0} · Observed accuracy:{" "}
-          {typeof validationSummary?.observed_accuracy === "number"
+          Observed accuracy:{" "}
+          {(validationSummary?.observed_runs_verified ?? validationSummary?.verified_runs ?? 0) > 0 && typeof validationSummary?.observed_accuracy === "number"
             ? `${Math.round(validationSummary.observed_accuracy * 100)}%`
             : "—"}
         </span>

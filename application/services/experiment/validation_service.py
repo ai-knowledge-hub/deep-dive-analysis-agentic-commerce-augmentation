@@ -19,9 +19,15 @@ class ValidationSummary:
     unlock_ready: bool
     progress: float
     accuracy_target: float = VALIDATION_ACCURACY_TARGET
+    synthetic_jobs_completed: int | None = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            **(
+                {"synthetic_jobs_completed": self.synthetic_jobs_completed}
+                if self.synthetic_jobs_completed is not None
+                else {}
+            ),
             "total_logged": self.total_logged,
             "observed_signals_logged": self.total_logged,
             "verified_runs": self.verified_runs,
@@ -114,7 +120,12 @@ class ExperimentValidationService:
         summary = self._deps.experiment_validations.accuracy_summary(
             experiment_id=experiment_id, client_id=client_id
         )
-        return self._build_summary(total_logged, summary)
+        completed = self._deps.validation_jobs.count_completed_synthetic_jobs(
+            client_id=client_id, experiment_id=experiment_id
+        )
+        return self._build_summary(
+            total_logged, summary, synthetic_jobs_completed=completed
+        )
 
     def brand_summary(self, *, brand_id: str, client_id: str) -> ValidationSummary:
         return self._brand_summary(brand_id=brand_id, client_id=client_id)
@@ -129,7 +140,11 @@ class ExperimentValidationService:
         return self._build_summary(total_logged, summary)
 
     def _build_summary(
-        self, total_logged: int, summary: Dict[str, Any]
+        self,
+        total_logged: int,
+        summary: Dict[str, Any],
+        *,
+        synthetic_jobs_completed: int | None = None,
     ) -> ValidationSummary:
         verified_runs = int(summary.get("verified_runs") or 0)
         correct_runs = int(summary.get("correct_runs") or 0)
@@ -141,6 +156,7 @@ class ExperimentValidationService:
         progress = min(verified_runs / VALIDATION_UNLOCK_COUNT, 1.0)
         return ValidationSummary(
             total_logged=total_logged,
+            synthetic_jobs_completed=synthetic_jobs_completed,
             verified_runs=verified_runs,
             correct_runs=correct_runs,
             accuracy=accuracy,

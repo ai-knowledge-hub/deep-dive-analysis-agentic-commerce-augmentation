@@ -28,6 +28,7 @@ type Props = {
   latestBeliefSummary: string;
   nextFlowAction: NextFlowActionView;
   showValidationCheckpoint: boolean;
+  validationCheckpointText?: string;
   onLabAutoRunEnabledChange: (value: boolean) => void;
   onShowManualControlsChange: (value: boolean) => void;
   onSwitchToManual: () => void;
@@ -56,6 +57,7 @@ export function LabLoopPanel({
   latestBeliefSummary,
   nextFlowAction,
   showValidationCheckpoint,
+  validationCheckpointText,
   onLabAutoRunEnabledChange,
   onShowManualControlsChange,
   onSwitchToManual,
@@ -125,6 +127,7 @@ export function LabLoopPanel({
         latestBeliefSummary={latestBeliefSummary}
         nextFlowAction={nextFlowAction}
         showValidationCheckpoint={showValidationCheckpoint}
+        validationCheckpointText={validationCheckpointText}
         onOpenBeliefsTimeline={onOpenBeliefsTimeline}
         onUseLatestBelief={onUseLatestBelief}
         onRunNextFlowAction={onRunNextFlowAction}

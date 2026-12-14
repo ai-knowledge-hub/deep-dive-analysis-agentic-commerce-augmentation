@@ -29,6 +29,7 @@ type FlowStatusPanelProps = {
   latestBeliefSummary: string;
   nextFlowAction: NextFlowActionView;
   showValidationCheckpoint: boolean;
+  validationCheckpointText?: string;
   onOpenBeliefsTimeline: () => void;
   onUseLatestBelief: () => void;
   onRunNextFlowAction: () => void;
@@ -46,6 +47,7 @@ export function FlowStatusPanel({
   latestBeliefSummary,
   nextFlowAction,
   showValidationCheckpoint,
+  validationCheckpointText,
   onOpenBeliefsTimeline,
   onUseLatestBelief,
   onRunNextFlowAction,
@@ -158,11 +160,9 @@ export function FlowStatusPanel({
       </section>
       {showValidationCheckpoint ? (
         <section className="panel__notice panel__notice--warning lab-checkpoint">
-          <strong>Validation checkpoint (Step 7):</strong> Runs exist, but no
-          validation evidence is logged yet.
+          <strong>Validation evidence review (Step 7)</strong>
           <p className="panel__muted">
-            Complete synthetic and/or observed validation before trusting automated
-            iteration decisions.
+            {validationCheckpointText ?? "Review saved synthetic work and observed validation records before deciding whether another test is needed."}
           </p>
           <div className="panel__actions panel__actions--priority">
             <button

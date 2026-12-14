@@ -165,6 +165,26 @@ def get_job_for_effect_execution(
     return _row(row) if row else None
 
 
+def count_completed_synthetic_jobs(*, client_id: str, experiment_id: str) -> int:
+    """Count saved synthetic results in this exact tenant/experiment, not a list page."""
+    row = (
+        get_connection()
+        .execute(
+            """SELECT COUNT(*) FROM validation_jobs AS job
+           JOIN experiments AS experiment
+             ON experiment.id = job.entity_id AND experiment.client_id = job.client_id
+           WHERE job.client_id = ? AND job.entity_type = 'experiment_run'
+             AND experiment.id = ? AND job.status = 'completed'
+             AND EXISTS (SELECT 1 FROM validation_results AS result
+                         WHERE result.job_id = job.id
+                           AND result.source IN ('synthetic', 'external_synthetic'))""",
+            (client_id, experiment_id),
+        )
+        .fetchone()
+    )
+    return int(row[0])
+
+
 def list_jobs(
     *,
     client_id: str,
@@ -230,4 +250,5 @@ __all__ = [
     "update_job_status",
     "get_job",
     "list_jobs",
+    "count_completed_synthetic_jobs",
 ]
