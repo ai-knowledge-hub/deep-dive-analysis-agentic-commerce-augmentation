@@ -246,3 +246,76 @@
   .review-page .intervention-item .detail__actions button { flex: 1 1 auto; }
   .insight-changes button { min-height: 44px; }
 }
+
+/* Validation, simulation and evidence */
+.lab-page { line-height: 1.5; overflow-wrap: anywhere; }
+.lab-page > .panel__card, .simulation-workspace > .panel__card,
+.lab-page :is(.simulation__intro-card, .simulation__run, .simulation__recommendation) {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+  min-width: 0;
+}
+.lab-page :is(section, details, [tabindex="-1"], textarea, select) { scroll-margin-top: 16px; }
+.lab-page [tabindex="-1"]:focus { outline: 2px solid var(--accent); outline-offset: 4px; }
+.lab-page .panel__card--compact { margin-block: -16px -6px; }
+.lab-page .validation-provider-defaults { border: 0; }
+.lab-page .panel__header h3, .lab-page .simulation__step-title {
+  font-size: 18px;
+  letter-spacing: -.025em;
+  margin: 0;
+}
+.lab-page .panel__step-helper { color: var(--text-secondary); font-size: 14px; margin-bottom: 12px; }
+.lab-page .validation__grid { min-width: 0; padding: 0; margin: 0; border: 0; gap: 14px 20px; }
+.lab-page .validation__grid > * { min-width: 0; }
+.lab-page :is(input, select, textarea) { max-width: 100%; min-width: 0; }
+.lab-page #validation-observed, .lab-page .simulation__recommendation {
+  margin-top: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.lab-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-block: 12px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.lab-summary strong, .lab-summary span:first-child { color: var(--text-primary); font-weight: 600; }
+.next-step .lab-summary { margin-bottom: 0; }
+.lab-page .section-links button[aria-pressed="true"] {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
+  font-weight: 600;
+}
+.lab-page :is(.simulation__intro, .simulation__feed-grid) {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 20px;
+}
+.lab-page :is(.simulation__intro-card, .simulation__recommendation) { gap: 8px; }
+.lab-page .simulation__intro-metric { gap: 12px; }
+.lab-page .simulation__intro-metric span { flex-shrink: 0; }
+.lab-page .simulation__recommendation-actions { display: flex; gap: 8px; }
+.lab-page textarea { font-family: inherit; }
+.lab-page .simulation__recommendation { border-radius: 0; }
+.lab-page .simulation__intro-metric strong { text-align: right; }
+.simulation-workspace textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+.lab-page .simulation__run { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.lab-page :is(.simulation__mode-button, .simulation__picker-button) { font-size: 14px; min-height: 40px; }
+.lab-page :is(.simulation__actions, .simulation__mode-buttons, .simulation__recommendation-actions) { flex-wrap: wrap; }
+.lab-page .simulation__picker, .lab-page .simulation__picker-buttons { margin-top: 0; }
+.lab-page .simulation__feed-card { min-width: 0; }
+@media (max-width: 640px) {
+  .lab-page :is(input, select, textarea) { font-size: 16px; }
+  .lab-page :is(.simulation__run, .simulation__actions, .panel__actions) > button { width: 100%; }
+  .lab-page .validation__grid { grid-template-columns: minmax(0, 1fr); }
+  .lab-page .section-links { column-gap: 14px; }
+}

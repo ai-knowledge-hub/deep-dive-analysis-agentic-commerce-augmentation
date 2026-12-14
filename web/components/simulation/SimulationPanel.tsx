@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import type {
   SimulationGapReport,
   SimulationOptimizeResponse,
@@ -26,7 +26,7 @@ type Props = {
     total: number;
     rank: number | null;
     alignment: number | null;
-    discovered: boolean;
+    discovered: boolean | null;
     focusHint: string | null;
   } | null;
   sourceSessionId?: string | null;
@@ -44,7 +44,7 @@ type Props = {
   retest?: SimulationRetestResponse | null;
   products: SimulationProduct[];
   selectedProductId?: string | null;
-  loading?: boolean;
+  pending?: "run" | "optimize" | "retest" | null;
   canRun: boolean;
   canOptimize: boolean;
   canRetest: boolean;
@@ -109,7 +109,7 @@ export function SimulationPanel({
   retest,
   products,
   selectedProductId,
-  loading,
+  pending,
   canRun,
   canOptimize,
   canRetest,
@@ -118,7 +118,7 @@ export function SimulationPanel({
   onRetest,
   onSelectProduct,
 }: Props) {
-  const [bestMatchPending, setBestMatchPending] = useState(false);
+  const loading = Boolean(pending);
   const [scoresOpen, setScoresOpen] = useState(false);
   const [secondaryInsightsOpen, setSecondaryInsightsOpen] = useState(false);
   const scores = run?.result?.scores ?? [];
@@ -132,23 +132,10 @@ export function SimulationPanel({
   const bestProduct = bestScore
     ? products.find((product) => product.id === bestScore.product_id)
     : null;
-  const primaryGap =
-    run?.result?.gap_analysis?.find((gap) => gap.product_id === selectedProductId) ??
-    run?.result?.gap_analysis?.[0] ??
-    null;
+  const primaryGap = selectedProductId
+    ? run?.result?.gap_analysis?.find((gap) => gap.product_id === selectedProductId)
+    : run?.result?.gap_analysis?.[0];
 
-  useEffect(() => {
-    if (!loading) {
-      setBestMatchPending(false);
-    }
-  }, [loading]);
-
-  useEffect(() => {
-    if (!bestMatchPending) return;
-    if (!bestScore?.product_id) return;
-    onSelectProduct(bestScore.product_id);
-    setBestMatchPending(false);
-  }, [bestMatchPending, bestScore?.product_id, onSelectProduct]);
   const protocolEntries = (run?.result?.protocol_readiness ?? []).filter(
     (entry) => entry.product_id === selectedProductId
   );
@@ -185,19 +172,16 @@ export function SimulationPanel({
 
   return (
     <div className="panel__card">
-      <div className="panel__header">
-        <h3>Simulation Sandbox</h3>
-      </div>
       <div className="simulation__intro">
         <div className="simulation__intro-card">
-          <span className="simulation__diff-label">Scenario</span>
+          <label className="simulation__step-title" htmlFor="simulation-scenario">Buyer scenario</label>
           {sourceSessionId && (
             <p className="simulation__note">
               Scenario filled from connected evidence.
             </p>
           )}
           <textarea
-            id="simulation-scenario"
+            id="simulation-scenario" disabled={loading}
             rows={2}
             value={scenarioValue ?? query ?? ""}
             onChange={(event) => onScenarioChange?.(event.target.value)}
@@ -205,11 +189,11 @@ export function SimulationPanel({
           />
         </div>
         <div className="simulation__intro-card">
-          <span className="simulation__diff-label">Optimization target</span>
+          <span className="simulation__step-title">Optimization target</span>
           <div className="simulation__mode-buttons">
             {(["copy", "feed", "both"] as const).map((mode) => (
               <button
-                key={mode}
+                key={mode} aria-pressed={optimizationMode === mode} disabled={loading}
                 type="button"
                 className={`simulation__mode-button ${
                   optimizationMode === mode ? "is-active" : ""
@@ -228,21 +212,21 @@ export function SimulationPanel({
             {optimizationMode === "copy"
               ? "Optimize the website/product copy for intent fit."
               : optimizationMode === "feed"
-              ? "Optimize ACP/UCP feed fields and protocol readiness."
-              : "Optimize both copy and feed in one pass."}
+              ? "Review ACP and UCP feed fields and protocol readiness."
+              : "Revise the description and review both feed previews."}
           </p>
         </div>
         <div className="simulation__intro-card">
-          <span className="simulation__diff-label">Evidence summary</span>
+          <span className="simulation__step-title">Chat evidence</span>
           {evidenceSummary ? (
             <>
               <div className="simulation__intro-metric">
-                <span>Intent signal</span>
+                <span>Question</span>
                 <strong>{evidenceSummary.intentSignal ?? "—"}</strong>
               </div>
               <div className="simulation__intro-metric">
-                <span>Discovered</span>
-                <strong>{evidenceSummary.discovered ? "Yes" : "No"}</strong>
+                <span>Found in chat</span>
+                <strong>{evidenceSummary.discovered === null ? "—" : evidenceSummary.discovered ? "Yes" : "No"}</strong>
               </div>
               <div className="simulation__intro-metric">
                 <span>Rank</span>
@@ -259,11 +243,15 @@ export function SimulationPanel({
                 </strong>
               </div>
               <p className="simulation__intro-text">
-                {evidenceSummary.discovered
-                  ? evidenceSummary.focusHint === "depth"
-                    ? "We’re ranking but not at the top. Push depth on top intent signals."
-                    : "We’re discovered. Consider breadth to cover adjacent intent."
-                  : "Not discovered. Focus on core intent signals to enter the set."}
+                {evidenceSummary.discovered === null
+                  ? "Choose a product to check its place in the chat results."
+                  : !evidenceSummary.discovered
+                    ? "This product did not appear in the chat results."
+                    : evidenceSummary.rank === null
+                      ? "This product appeared without an alignment score."
+                      : evidenceSummary.focusHint === "depth"
+                        ? "Check which details the top matches include."
+                        : "Try a related buyer question to compare results."}
               </p>
             </>
           ) : (
@@ -275,17 +263,16 @@ export function SimulationPanel({
       </div>
 
       <div className="simulation__run">
-        <span className="simulation__step-title">Step 1 · Run simulation</span>
         <p className="simulation__intro-text">
-          Generate alignment scores across all products for the current intent.
+          Score each product against the buyer’s question.
         </p>
         <button
           type="button"
-          className="button button--primary-subtle"
+          className="button button--primary"
           onClick={onRun}
           disabled={!canRun || loading}
         >
-          {loading ? (
+          {pending === "run" ? (
             <>
               Running simulation<span className="button__dots" />
             </>
@@ -295,11 +282,11 @@ export function SimulationPanel({
         </button>
       </div>
 
-      <div className="simulation__recommendation">
-        <span className="simulation__step-title">Step 2 · Select target product</span>
+      <div id="simulation-products" tabIndex={-1} className="simulation__recommendation">
+        <span className="simulation__step-title">Target product</span>
         {bestProduct && bestScore ? (
           <div className="simulation__recommendation-body">
-            <strong>{bestProduct.name}</strong>
+            <strong>Top match · {bestProduct.name}</strong>
             <span>{(bestScore.score * 100).toFixed(0)}% alignment</span>
           </div>
         ) : (
@@ -308,29 +295,12 @@ export function SimulationPanel({
           </p>
         )}
         <div className="simulation__recommendation-actions">
-          <button
-            type="button"
-            className="button button--primary-subtle"
-            onClick={() => {
-              if (bestScore?.product_id) {
-                onSelectProduct(bestScore.product_id);
-              } else {
-                setBestMatchPending(true);
-                onRun();
-              }
-            }}
-            disabled={!canRun || loading}
-          >
-            {loading && bestMatchPending ? (
-              <>
-                Finding match<span className="button__dots" />
-              </>
-            ) : (
-              scores.length === 0
-                ? "Run + find best matching product"
-                : "Find best matching product"
-            )}
-          </button>
+          {bestProduct && bestProduct.id !== selectedProductId && (
+            <button type="button" className="button button--ghost"
+              disabled={loading} onClick={() => onSelectProduct(bestProduct.id)}>
+              Select top match
+            </button>
+          )}
           <button
             type="button"
             className="button button--ghost"
@@ -340,23 +310,12 @@ export function SimulationPanel({
             See all product scores
           </button>
         </div>
-        {scores.length === 0 ? (
-          <p className="simulation__intro-text">
-            No scores yet. This action will run simulation first, then select the top match.
-          </p>
-        ) : null}
         {products.length > 0 && (
           <div className="simulation__picker">
-            <span className="simulation__diff-label">
-              Product to optimize
-            </span>
-            <p className="simulation__intro-text">
-              Defaults to the product selected in the client panel.
-            </p>
             <div className="simulation__picker-buttons">
               {products.map((product) => (
                 <button
-                  key={product.id}
+                  key={product.id} aria-pressed={selectedProductId === product.id} disabled={loading}
                   type="button"
                   className={`simulation__picker-button ${
                     selectedProductId === product.id ? "is-active" : ""
@@ -385,28 +344,28 @@ export function SimulationPanel({
 
       {(optimizationMode === "copy" || optimizationMode === "both") && (
         <div className="simulation__copy">
-          <span className="simulation__step-title">Step 3 · Optimize web copy</span>
+          <label className="simulation__step-title" htmlFor="simulation-copy">Product description</label>
           {brandToneSummary && (
             <p className="simulation__tone-suggestion">
               Current brand tone: {brandToneSummary}
             </p>
           )}
           <textarea
-            rows={4}
+            id="simulation-copy" rows={4}
             value={productCopy ?? ""}
             onChange={(event) => onProductCopyChange?.(event.target.value)}
             placeholder="Edit the web description used for optimization."
-            disabled={false}
+            disabled={loading || !selectedProductId}
           />
           <p className="simulation__intro-text">
-            Updates here are applied to the simulation only (no permanent save).
+            Edits apply to this simulation only. Run it again to refresh scores.
           </p>
         </div>
       )}
 
       {(optimizationMode === "feed" || optimizationMode === "both") && (
-        <div className="simulation__feeds">
-          <span className="simulation__step-title">Step 3 · Optimize feeds</span>
+        <div id="simulation-feeds" tabIndex={-1} className="simulation__feeds">
+          <span className="simulation__step-title">Feed previews</span>
           <div className="simulation__feed-grid">
             <div className="simulation__feed-card">
               <div className="simulation__feed-title">ACP feed</div>
@@ -478,14 +437,14 @@ export function SimulationPanel({
       )}
 
       <details
-        className="panel__details simulation__details"
+        id="simulation-analysis" tabIndex={-1} className="workspace-disclosure simulation__details"
         open={secondaryInsightsOpen}
         onToggle={(event) => setSecondaryInsightsOpen(event.currentTarget.open)}
       >
         <summary className="panel__details-summary">
-          Secondary insights (gaps, feeds, lessons)
+          Gaps, feed checks and lessons
         </summary>
-        {renderGap(primaryGap)}
+        {renderGap(primaryGap ?? null)}
 
         {primaryGap?.competitor_summary && (
           <div className="simulation__comparison">
@@ -582,14 +541,14 @@ export function SimulationPanel({
         </p>
       ) : (
         <div className="simulation__tone">
-          <span className="simulation__step-title">Step 4 · Tone and guardrails</span>
+          <label className="simulation__step-title" htmlFor="simulation-tone">Brand tone</label>
           {toneNotice && <div className="simulation__notice">{toneNotice}</div>}
           <p className="simulation__tone-suggestion">
             {toneSuggestion || "No tone suggestion yet."}
           </p>
           <textarea
             rows={2}
-            value={toneValue ?? ""}
+            id="simulation-tone" value={toneValue ?? ""}
             onChange={(event) => onToneChange?.(event.target.value)}
             placeholder="Confirm or edit the brand tone."
           />
@@ -614,7 +573,7 @@ export function SimulationPanel({
               type="button"
               className="button button--primary"
               onClick={onToneSave}
-              disabled={!toneValue}
+              disabled={!toneValue || !onToneSave}
             >
               Save tone
             </button>
@@ -630,16 +589,14 @@ export function SimulationPanel({
         </div>
       )}
 
-      <div className="simulation__actions">
+      {optimizationMode !== "feed" && <div className="simulation__actions">
         <button
           type="button"
           className="button button--ghost"
           onClick={() => onOptimize(selectedProductId ?? undefined)}
           disabled={!canOptimize || loading}
         >
-          {optimizationMode === "both"
-            ? "Generate optimized copy + feed"
-            : `Generate optimized ${optimizationMode === "feed" ? "feed" : "copy"}`}
+          {pending === "optimize" ? "Generating copy…" : "Generate optimized copy"}
         </button>
         <button
           type="button"
@@ -647,12 +604,12 @@ export function SimulationPanel({
           onClick={onRetest}
           disabled={!canRetest || loading}
         >
-          Retest
+          {pending === "retest" ? "Retesting…" : "Retest"}
         </button>
-      </div>
+      </div>}
 
       {optimized && (
-        <div className="simulation__diff">
+        <div id="simulation-diff" tabIndex={-1} className="simulation__diff">
           <span className="simulation__diff-label">Before vs after</span>
           <div className="simulation__diff-grid">
             <div>
@@ -668,7 +625,7 @@ export function SimulationPanel({
       )}
 
       {(retest || optimized) && (
-        <div className="simulation__lift">
+        <div id="simulation-lift" tabIndex={-1} className="simulation__lift">
           <span className="simulation__diff-label">Lift summary</span>
           <div className="simulation__lift-row">
             <span>Winner before</span>

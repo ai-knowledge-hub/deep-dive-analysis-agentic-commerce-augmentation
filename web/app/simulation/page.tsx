@@ -9,8 +9,10 @@ import React, {
   useState,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { rankEvidence } from "../../lib/evidence-ranking";
 import { useAppUser } from "../../lib/auth";
 import type {
+  EvidenceAnalyzeResponse,
   SimulationLesson,
   SimulationOptimizeResponse,
   SimulationProduct,
@@ -41,6 +43,8 @@ import {
   listExperiments,
 } from "../../lib/api";
 import { Sidebar } from "../../components/layout/Sidebar";
+import { LabGuide } from "../../components/layout/LabGuide";
+import { focusSection } from "../../components/layout/SectionLinks";
 import { DetailHeader } from "../../components/layout/DetailHeader";
 import { HistoryDrawer } from "../../components/layout/HistoryDrawer";
 import { SimulationPanel } from "../../components/simulation/SimulationPanel";
@@ -63,17 +67,54 @@ function filterProductsForBrand(
   });
 }
 
-function simulationSetupGuideNotice(
-  scenario: string,
-  productCount: number,
-): string {
-  if (!scenario.trim()) {
-    return "Add buyer intent before running simulation.";
-  }
-  if (productCount === 0) {
-    return "Add at least one product before running simulation.";
-  }
-  return "Complete simulation setup before running.";
+function simulationGuidance(state: {
+  hasScenario: boolean;
+  hasProducts: boolean;
+  dirty: boolean;
+  hasRun: boolean;
+  selected: string | null;
+  hasGap: boolean;
+  copy: boolean;
+  optimized: boolean;
+  retested: boolean;
+}) {
+  if (!state.hasScenario) return {
+    title: "Describe the buyer’s question", label: "Enter scenario", target: "simulation-scenario",
+    helper: "Include what the buyer needs and any constraints, such as price or delivery.",
+  };
+  if (!state.hasProducts) return {
+    title: "Add a product to compare", label: "Open catalog", target: "catalog",
+    helper: "Choose a brand with products or add a product in Admin.",
+  };
+  if (!state.hasRun) return {
+    title: state.dirty ? "Check your changes" : "Check the scenario",
+    label: "Review scenario", target: "simulation-scenario",
+    helper: "Run the simulation when you’re ready to score products against this question.",
+  };
+  if (!state.selected) return {
+    title: "Choose a product", label: "Review products", target: "simulation-products",
+    helper: "Compare scores and select the product you want to improve.",
+  };
+  if (!state.copy) return {
+    title: "Inspect the feed previews", label: "Review feeds", target: "simulation-feeds",
+    helper: "Compare the feed fields with the buyer’s requirements.",
+  };
+  if (state.retested) return {
+    title: "Compare the retest", label: "View retest", target: "simulation-lift",
+    helper: "Check how the simulated result changed before planning an experiment.",
+  };
+  if (state.optimized) return {
+    title: "Review the proposed copy", label: "Compare copy", target: "simulation-diff",
+    helper: "Check the changes before choosing whether to retest.",
+  };
+  if (!state.hasGap) return {
+    title: "Review the product scores", label: "Review products", target: "simulation-products",
+    helper: "No gap report is available for this product. Select a product with a report to generate copy.",
+  };
+  return {
+    title: "Review the product description", label: "Review copy", target: "simulation-copy",
+    helper: `Check the missing details for ${state.selected} before generating a revision.`,
+  };
 }
 
 function formatSimulationProductLabel(
@@ -146,14 +187,14 @@ function SimulationPageContent() {
     null,
   );
   const [brandToneSummary, setBrandToneSummary] = useState<string | null>(null);
-  const [simulationLoading, setSimulationLoading] = useState(false);
+  const [pending, setPending] = useState<"run" | "optimize" | "retest" | null>(null);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [evidenceSummary, setEvidenceSummary] = useState<{
     intentSignal: string | null;
     total: number;
     rank: number | null;
     alignment: number | null;
-    discovered: boolean;
+    discovered: boolean | null;
     focusHint: string | null;
   } | null>(null);
   const [optimizationMode, setOptimizationMode] = useState<"copy" | "feed" | "both">(
@@ -164,9 +205,8 @@ function SimulationPageContent() {
   const [isHistoryOpen, setHistoryOpen] = useState(false);
   const [isHistoryClosing, setHistoryClosing] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
-  const [simulationSecondaryOpen, setSimulationSecondaryOpen] = useState(false);
-  const [simulationGuideNotice, setSimulationGuideNotice] = useState<string | null>(null);
-  const simulationWorkspaceRef = useRef<HTMLDivElement | null>(null);
+  const [simulationError, setSimulationError] = useState<string | null>(null);
+  const loadedLink = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -187,6 +227,7 @@ function SimulationPageContent() {
     }
     try {
       const data = JSON.parse(raw) as Record<string, unknown>;
+      setSimulationScenarioDirty(data.scenario_dirty === true);
       setSimulationScenario((data.scenario as string) || "");
       setSimulationProducts((data.products as SimulationProduct[]) || []);
       setSimulationRun((data.run as SimulationRunResponse) || null);
@@ -211,12 +252,7 @@ function SimulationPageContent() {
     }
     try {
       const parsed = JSON.parse(rawEvidence) as {
-        analysis?: {
-          intent?: Record<string, unknown> | null;
-          goals?: string[];
-          evidence_products?: { id?: string }[];
-          alignment_scores?: { product_id?: string; score?: number }[];
-        };
+        analysis?: EvidenceAnalyzeResponse;
       };
       const analysis = parsed.analysis;
       if (!analysis) {
@@ -224,24 +260,19 @@ function SimulationPageContent() {
         return;
       }
       const intentSignal =
-        (analysis.intent?.primary_goal as string | undefined) ??
-        (analysis.intent?.label as string | undefined) ??
+        analysis.intent?.primary_goal ??
+        (analysis.intent as { label?: string } | undefined)?.label ??
         analysis.goals?.[0] ??
         null;
-      const total = analysis.evidence_products?.length ?? 0;
-      const scores = (analysis.alignment_scores ?? []).filter(
-        (item) => item.product_id,
-      );
-      const sorted = [...scores].sort(
-        (a, b) => (b.score ?? 0) - (a.score ?? 0),
-      );
-      const targetId = selectedSimulationProductId ?? productId ?? null;
-      const idx = targetId
-        ? sorted.findIndex((item) => item.product_id === targetId)
-        : -1;
-      const discovered = idx >= 0;
-      const rank = discovered ? idx + 1 : null;
-      const alignment = discovered ? sorted[idx].score ?? null : null;
+      const { positions, sortedScores, normalizedEvidenceProducts } = rankEvidence(analysis);
+      const total = normalizedEvidenceProducts.length;
+      const targetId = selectedSimulationProductId ?? productId;
+      const idx = targetId ? positions.get(targetId) : undefined;
+      const discovered = targetId
+        ? normalizedEvidenceProducts.some((product) => product.id === targetId)
+        : null;
+      const rank = idx === undefined ? null : idx + 1;
+      const alignment = idx === undefined ? null : sortedScores[idx].score;
       const focusHint = !discovered
         ? "depth"
         : rank && rank > 3
@@ -262,7 +293,6 @@ function SimulationPageContent() {
     evidenceStorageKey,
     productId,
     selectedSimulationProductId,
-    simulationScenario,
   ]);
 
   useEffect(() => {
@@ -270,6 +300,7 @@ function SimulationPageContent() {
     if (!hasHydrated) return;
     const payload = {
       scenario: simulationScenario,
+      scenario_dirty: simulationScenarioDirty,
       products: simulationProducts,
       run: simulationRun,
       optimized: simulationOptimized,
@@ -282,6 +313,7 @@ function SimulationPageContent() {
     localStorage.setItem(simulationLatestStorageKey, JSON.stringify(payload));
   }, [
     hasHydrated,
+    simulationScenarioDirty,
     simulationOptimized,
     simulationProducts,
     simulationRetest,
@@ -538,11 +570,16 @@ function SimulationPageContent() {
 
   useEffect(() => {
     const runIdParam = searchParams.get("run_id");
-    if (!runIdParam) return;
-    if (simulationRun?.run_id === runIdParam) return;
+    if (!runIdParam) {
+      loadedLink.current = null;
+      return;
+    }
+    const link = JSON.stringify([userId, brandId, runIdParam]);
+    if (loadedLink.current === link) return;
     let cancelled = false;
     void getSimulationRun(runIdParam, userId).then((response) => {
       if (cancelled) return;
+      loadedLink.current = link;
       setSimulationRun({ run_id: response.run.id, result: response.run.result });
       setSimulationRetest(
         response.run.retest
@@ -566,14 +603,14 @@ function SimulationPageContent() {
         setProductId(response.run.product_id);
       }
       setSimulationToneSuggestion(response.run.result?.tone?.summary ?? null);
-      if (!simulationTone) {
-        setSimulationTone(response.run.result?.tone?.summary ?? "");
-      }
+      setSimulationTone((tone) => tone || response.run.result?.tone?.summary || "");
+    }).catch(() => {
+      if (!cancelled) setSimulationError("Unable to open the linked simulation. Choose a saved run below.");
     });
     return () => {
       cancelled = true;
     };
-  }, [brandId, searchParams, setProductId, simulationRun?.run_id, simulationTone, userId]);
+  }, [brandId, searchParams, setProductId, userId]);
 
   useEffect(() => {
     const runIdParam = searchParams.get("run_id");
@@ -627,6 +664,9 @@ function SimulationPageContent() {
       const scopedProducts = filterProductsForBrand(products, brandId);
       if (scenario) {
         setSimulationScenario(scenario);
+        setSimulationRun(null);
+        setSimulationOptimized(null);
+        setSimulationRetest(null);
         setSimulationScenarioDirty(false);
       }
       if (!brandId && scopedProducts.length > 0) {
@@ -652,7 +692,7 @@ function SimulationPageContent() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (!userId || simulationScenario) return;
+    if (!userId || simulationScenario || simulationScenarioDirty) return;
     const runIdParam = searchParams.get("run_id");
     if (runIdParam) return;
     const sessionParam = searchParams.get("session");
@@ -671,6 +711,9 @@ function SimulationPageContent() {
         snapshot.plan?.research_results ?? snapshot.plan?.products ?? [];
       if (scenario) {
         setSimulationScenario(scenario);
+        setSimulationRun(null);
+        setSimulationOptimized(null);
+        setSimulationRetest(null);
         setSimulationScenarioDirty(false);
       }
       if (research.length > 0) {
@@ -705,6 +748,7 @@ function SimulationPageContent() {
     lastSessionKey,
     searchParams,
     simulationScenario,
+    simulationScenarioDirty,
     storageClientId,
     userId,
   ]);
@@ -712,8 +756,8 @@ function SimulationPageContent() {
   const handleRunSimulation = useCallback(async () => {
     if (!simulationScenario.trim()) return;
     if (simulationProducts.length === 0) return;
-    setSimulationGuideNotice(null);
-    setSimulationLoading(true);
+    setSimulationError(null);
+    setPending("run");
     try {
       const response = await runSimulation(
         simulationScenario.trim(),
@@ -721,6 +765,7 @@ function SimulationPageContent() {
         userId,
       );
       setSimulationRun(response);
+      setSimulationScenarioDirty(false);
       setSimulationOptimized(null);
       setSimulationRetest(null);
       const winnerId = response.result?.winner_id;
@@ -737,8 +782,10 @@ function SimulationPageContent() {
       void listSimulationRuns(userId).then((next) => {
         setSimulationRuns(next.runs ?? []);
       });
+    } catch (err) {
+      setSimulationError(err instanceof Error ? err.message : "Unable to run the simulation.");
     } finally {
-      setSimulationLoading(false);
+      setPending(null);
     }
   }, [simulationProducts, simulationScenario, simulationTone, userId]);
 
@@ -750,10 +797,9 @@ function SimulationPageContent() {
       const runId = simulationRun?.run_id;
       const gaps = simulationRun?.result?.gap_analysis ?? [];
       if (!runId || gaps.length === 0) return;
-      const targetGap =
-        (productId && gaps.find((gap) => gap.product_id === productId)) ||
-        [...gaps].sort((a, b) => a.score - b.score)[0];
-      setSimulationLoading(true);
+      const targetGap = gaps.find((gap) => gap.product_id === productId);
+      if (!targetGap) return;
+      setPending("optimize");
       try {
         const response = await optimizeSimulation(
           runId,
@@ -762,10 +808,13 @@ function SimulationPageContent() {
           userId,
         );
         setSimulationOptimized(response);
+        setSimulationRetest(null);
         setSelectedSimulationProductId(targetGap.product_id);
-        setSimulationGuideNotice(null);
+        setSimulationError(null);
+      } catch (err) {
+        setSimulationError(err instanceof Error ? err.message : "Unable to generate copy.");
       } finally {
-        setSimulationLoading(false);
+        setPending(null);
       }
     },
     [optimizationMode, simulationRun, simulationTone, userId],
@@ -779,22 +828,26 @@ function SimulationPageContent() {
         ? { ...product, description: simulationOptimized.optimized.after }
         : product,
     );
-    setSimulationLoading(true);
+    setSimulationError(null);
+    setPending("retest");
     try {
       const response = await retestSimulation(simulationRun.run_id, updated, userId);
       setSimulationRetest(response);
-      setSimulationGuideNotice(null);
+      setSimulationError(null);
+    } catch (err) {
+      setSimulationError(err instanceof Error ? err.message : "Unable to run the simulation.");
     } finally {
-      setSimulationLoading(false);
+      setPending(null);
     }
   }, [simulationOptimized, simulationProducts, simulationRun, userId]);
 
   const handleSelectSimulationRun = useCallback(
     async (runId: string) => {
+      if (pending) return;
       const response = await getSimulationRun(runId, userId);
       const run = response.run;
       setSimulationRun({ run_id: run.id, result: run.result });
-      setSimulationGuideNotice(null);
+      setSimulationError(null);
       setSimulationOptimized(null);
       setSimulationRetest(run.retest ? { run_id: run.id, result: run.retest } : null);
       const scopedProducts = filterProductsForBrand(run.products ?? [], brandId);
@@ -811,10 +864,11 @@ function SimulationPageContent() {
       setSimulationToneSuggestion(run.result?.tone?.summary ?? suggestedTone ?? null);
       setSimulationTone(confirmedTone || run.result?.tone?.summary || "");
       if (scopedProducts.length) {
-        setSelectedSimulationProductId(scopedProducts[0].id);
+        const selected = scopedProducts.find((product) => product.id === run.product_id);
+        setSelectedSimulationProductId(selected?.id ?? scopedProducts[0].id);
       }
     },
-    [brandId, userId],
+    [brandId, pending, userId],
   );
 
   const handleOpenExperiments = useCallback(
@@ -841,6 +895,7 @@ function SimulationPageContent() {
   const handleProductCopyChange = useCallback(
     (value: string) => {
       setProductCopy(value);
+      setSimulationScenarioDirty(true);
       if (!selectedSimulationProductId) return;
       setSimulationProducts((current) =>
         current.map((item) =>
@@ -848,6 +903,10 @@ function SimulationPageContent() {
             ? {
                 ...item,
                 description: value,
+                metadata: {
+                  ...item.metadata,
+                  creative: { ...(item.metadata?.creative as object), manual_copy: value },
+                },
               }
             : item,
         ),
@@ -1052,149 +1111,30 @@ function SimulationPageContent() {
     return (afterScore - beforeScore) * 100;
   }, [simulationOptimized?.optimized.id, simulationRetest?.result?.scores, simulationRun?.result?.scores]);
 
-  const simulationFlowSteps = useMemo(() => {
-    const scenarioReady = Boolean(simulationScenario.trim() && simulationProducts.length > 0);
-    const runReady = Boolean(simulationRun);
-    const targetReady = Boolean(selectedSimulationProductId);
-    const optimizedReady = Boolean(simulationOptimized);
-    const retestReady = Boolean(simulationRetest);
-    const decisionReady = Boolean(simulationRetest || simulationOptimized);
-    return [
-      { id: 1, label: "Define scenario", done: scenarioReady },
-      { id: 2, label: "Run simulation", done: runReady },
-      { id: 3, label: "Select target product", done: targetReady },
-      { id: 4, label: "Generate optimization", done: optimizedReady },
-      { id: 5, label: "Retest outcome", done: retestReady },
-      { id: 6, label: "Decide next move", done: decisionReady },
-    ];
-  }, [
-    selectedSimulationProductId,
-    simulationOptimized,
-    simulationProducts.length,
-    simulationRetest,
-    simulationRun,
-    simulationScenario,
-  ]);
-
-  const simulationCurrentStep = useMemo(
-    () => simulationFlowSteps.find((step) => !step.done)?.id ?? 6,
-    [simulationFlowSteps],
+  const currentRun = simulationScenarioDirty ? null : simulationRun;
+  const targetGap = currentRun?.result?.gap_analysis?.find(
+    (gap) => gap.product_id === selectedSimulationProductId,
   );
-
-  const simulationNextAction = useMemo(() => {
-    if (!simulationScenario.trim() || simulationProducts.length === 0) {
-      return {
-        label: "Define scenario and products",
-        helper: "Set buyer intent and ensure at least one product is loaded.",
-        action: "define" as const,
-      };
-    }
-    if (!simulationRun) {
-      return {
-        label: "Run simulation now",
-        helper: "Generate baseline intent-alignment scores before optimization.",
-        action: "run" as const,
-      };
-    }
-    if (!selectedSimulationProductId) {
-      return {
-        label: "Select target product",
-        helper: "Pick the product you want to optimize and retest.",
-        action: "select_target" as const,
-      };
-    }
-    if (!simulationOptimized && optimizationMode !== "feed") {
-      return {
-        label: "Generate optimization",
-        helper: "Create a revised copy/feed candidate for the selected product.",
-        action: "optimize" as const,
-      };
-    }
-    if (
-      !simulationRetest &&
-      simulationOptimized &&
-      optimizationMode !== "feed"
-    ) {
-      return {
-        label: "Retest optimized variant",
-        helper: "Measure lift against the baseline run before deciding next steps.",
-        action: "retest" as const,
-      };
-    }
-    return {
-      label: "Open Experiments for controlled validation",
-      helper: "Move the best candidate into Experiment flow for decision-grade testing.",
-      action: "open_experiments" as const,
-    };
-  }, [
-    optimizationMode,
-    selectedSimulationProductId,
-    simulationOptimized,
-    simulationProducts.length,
-    simulationRetest,
-    simulationRun,
-    simulationScenario,
-  ]);
-
-  const focusSimulationWorkspace = useCallback(() => {
-    simulationWorkspaceRef.current?.scrollIntoView({
-      block: "start",
-      behavior: "smooth",
-    });
-    simulationWorkspaceRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const handleRunSimulationNextAction = useCallback(() => {
-    switch (simulationNextAction.action) {
-      case "define":
-        focusSimulationWorkspace();
-        setSimulationGuideNotice(
-          simulationSetupGuideNotice(simulationScenario, simulationProducts.length),
-        );
-        window.setTimeout(() => setSimulationGuideNotice(null), 3500);
-        return;
-      case "run":
-        focusSimulationWorkspace();
-        void handleRunSimulation();
-        return;
-      case "select_target":
-        focusSimulationWorkspace();
-        if (simulationBestScore?.product_id) {
-          setSelectedSimulationProductId(simulationBestScore.product_id);
-          setSimulationGuideNotice(null);
-        } else {
-          setSimulationGuideNotice("Run simulation before selecting a target product.");
-          window.setTimeout(() => setSimulationGuideNotice(null), 3500);
-        }
-        return;
-      case "optimize":
-        focusSimulationWorkspace();
-        void handleOptimizeSimulation(selectedSimulationProductId ?? undefined);
-        return;
-      case "retest":
-        focusSimulationWorkspace();
-        void handleRetestSimulation();
-        return;
-      case "open_experiments":
-        handleOpenExperiments(simulationRun?.run_id ?? runIdParam, selectedSimulationProductId);
-        return;
-      default:
-        return;
-    }
-  }, [
-    handleOpenExperiments,
-    handleOptimizeSimulation,
-    handleRetestSimulation,
-    handleRunSimulation,
-    focusSimulationWorkspace,
-    runIdParam,
-    selectedSimulationProductId,
-    simulationBestScore?.product_id,
-    simulationNextAction.action,
-    simulationProducts.length,
-    simulationScenario,
-    simulationRun?.run_id,
-  ]);
+  const copy = optimizationMode !== "feed";
+  const optimized = currentRun && simulationOptimized?.optimized.id === selectedSimulationProductId
+    ? simulationOptimized : null;
+  const guide = simulationGuidance({
+    hasScenario: Boolean(simulationScenario.trim()),
+    hasProducts: simulationProducts.length > 0,
+    dirty: simulationScenarioDirty,
+    hasRun: Boolean(currentRun),
+    selected: selectedSimulationProductId ? simulationSelectedProductLabel : null,
+    hasGap: Boolean(targetGap),
+    copy,
+    optimized: Boolean(optimized),
+    retested: Boolean(simulationRetest),
+  });
+  const sections: [string, string][] = [
+    ["Scenario", "simulation-scenario"], ["Products", "simulation-products"],
+  ];
+  if (copy && selectedSimulationProductId) sections.push(["Copy", "simulation-copy"]);
+  if (optimizationMode !== "copy") sections.push(["Feeds", "simulation-feeds"]);
+  sections.push(["Analysis", "simulation-analysis"], ["Past runs", "simulation-history"]);
 
   return (
     <div className="app">
@@ -1265,9 +1205,16 @@ function SimulationPageContent() {
         onRequestDeleteExperimentsBulk={handleBulkDeleteExperiments}
       />
       <main className="main main--detail">
-        <div className="detail">
+        <div className="detail lab-page">
           <DetailHeader
             title="Simulation Sandbox"
+            subtitle="Compare how well products fit a buyer’s question. Confirm predictions with real outcomes."
+            actions={currentRun && (
+              <button type="button" className="button button--ghost"
+                onClick={() => handleOpenExperiments(currentRun.run_id, selectedSimulationProductId)}>
+                Open experiments
+              </button>
+            )}
             onMenu={() => setSidebarOpen(true)}
             onBack={() => {
               if (runIdParam) {
@@ -1283,140 +1230,27 @@ function SimulationPageContent() {
             }}
             backLabel={runIdParam ? "Back to validation" : "Back to Lab"}
           />
-          {runIdParam ? (
-            <section className="panel__notice panel__notice--info">
-              <strong>Run context preserved:</strong> this simulation view was opened from the
-              selected run.
-              <div className="panel__actions">
-                <button
-                  type="button"
-                  className="panel__action panel__action--ghost"
-                  onClick={() => {
-                    router.push(
-                      buildValidationHref({
-                        experimentId: experimentIdParam || null,
-                        runId: runIdParam,
-                      }),
-                    );
-                  }}
-                >
-                  Return to validation
-                </button>
-                <button
-                  type="button"
-                  className="panel__action panel__action--ghost"
-                  onClick={() =>
-                    handleOpenExperiments(runIdParam, selectedSimulationProductId ?? productId)
-                  }
-                >
-                  Open experiments
-                </button>
-              </div>
-            </section>
-          ) : null}
-          <section className="panel__notice panel__notice--info">
-            <strong>Lab signal:</strong> Simulation scores are directional and
-            should be validated with live outcomes before rollout.
-          </section>
-          <section className="panel__card panel__card--primary simulation-flow">
-            <div className="panel__header">
-              <h3>Simulation Flow</h3>
-              <span className="panel__muted">Current step: {simulationCurrentStep} / 6</span>
-            </div>
-            <div className="flow-rail__steps">
-              {simulationFlowSteps.map((step) => (
-                <div
-                  key={step.id}
-                  className={`flow-rail__step ${
-                    step.done ? "is-done" : step.id === simulationCurrentStep ? "is-current" : ""
-                  }`}
-                >
-                  <span className="flow-rail__index">{step.id}</span>
-                  <span className="flow-rail__label">{step.label}</span>
-                  <span className="flow-rail__status">
-                    {step.done ? "Done" : step.id === simulationCurrentStep ? "Current" : "Pending"}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="panel__separator" />
-            <section className="panel__notice panel__notice--info flow-next-action">
-              <strong>Next recommended action:</strong> {simulationNextAction.label}
-              <p className="panel__muted">{simulationNextAction.helper}</p>
-              <div className="panel__actions panel__actions--priority">
-                <button
-                  type="button"
-                  className="panel__action panel__action--prominent"
-                  onClick={handleRunSimulationNextAction}
-                >
-                  {simulationNextAction.label}
-                </button>
-              </div>
-            </section>
-            <div className="panel__separator" />
-            <section className="panel__notice panel__notice--info outcome-snapshot">
-              <div className="panel__meta">
-                <strong>Outcome summary</strong>
-                <span className="panel__badge panel__badge--secondary">Unified view</span>
-              </div>
-              <div className="outcome-snapshot__grid">
-                <div className="outcome-snapshot__item">
-                  <span className="outcome-snapshot__label">Winner</span>
-                  <span className="outcome-snapshot__value">
-                    {simulationBestProductLabel}
-                  </span>
-                  <span className="panel__muted">
-                    Score:{" "}
-                    {typeof simulationBestScore?.score === "number"
-                      ? `${Math.round(simulationBestScore.score * 100)}%`
-                      : "—"}
-                  </span>
-                </div>
-                <div className="outcome-snapshot__item">
-                  <span className="outcome-snapshot__label">Selected target</span>
-                  <span className="outcome-snapshot__value">
-                    {simulationSelectedProductLabel}
-                  </span>
-                  <span className="panel__muted">
-                    Alignment:{" "}
-                    {typeof simulationSelectedScore?.score === "number"
-                      ? `${Math.round(simulationSelectedScore.score * 100)}%`
-                      : "—"}
-                  </span>
-                </div>
-                <div className="outcome-snapshot__item">
-                  <span className="outcome-snapshot__label">Retest / lift</span>
-                  <span className="outcome-snapshot__value">
-                    {simulationRetest ? "Retested" : simulationOptimized ? "Optimized only" : "Pending"}
-                  </span>
-                  <span className="panel__muted">
-                    Lift:{" "}
-                    {typeof simulationLift === "number"
-                      ? `${simulationLift >= 0 ? "+" : ""}${simulationLift.toFixed(1)} pts`
-                      : "—"}
-                  </span>
-                </div>
-              </div>
-            </section>
-          </section>
-          <section
-            className="panel__notice panel__notice--info"
-            hidden={!simulationGuideNotice}
-          >
-            {simulationGuideNotice}
-          </section>
-          <div
-            ref={simulationWorkspaceRef}
-            tabIndex={-1}
-            aria-label="Simulation workspace"
-          >
+          {simulationError && <p className="panel__notice panel__notice--error" role="alert">{simulationError}</p>}
+          <LabGuide name="Simulation" title={guide.title} label={guide.label}
+            helper={guide.helper} sections={sections}
+            onReview={() => guide.target === "catalog" ? router.push("/admin") : focusSection(guide.target)}>
+            {currentRun && (
+              <p>
+                {simulationBestScore && <strong>Top match · {simulationBestProductLabel} ({Math.round(simulationBestScore.score * 100)}%)</strong>}
+                {simulationSelectedScore && simulationSelectedScore !== simulationBestScore &&
+                  <> · {simulationSelectedProductLabel} ({Math.round(simulationSelectedScore.score * 100)}%)</>}
+                {optimized && simulationLift !== null && <> · Lift {simulationLift.toFixed(1)} pts</>}
+              </p>
+            )}
+          </LabGuide>
+          <div className="simulation-workspace">
             <SimulationPanel
               query={simulationScenario}
               scenarioValue={simulationScenario}
               onScenarioChange={(value) => {
                 setSimulationScenario(value);
                 setSimulationScenarioDirty(true);
-                setSimulationGuideNotice(null);
+                setSimulationError(null);
               }}
               evidenceSummary={evidenceSummary}
               optimizationMode={optimizationMode}
@@ -1433,72 +1267,45 @@ function SimulationPageContent() {
               onToneUseSuggestion={() =>
                 setSimulationTone(simulationToneSuggestion ?? "")
               }
-              onToneSave={handleSaveTone}
-              onToneClear={handleClearTone}
+              onToneSave={currentRun ? handleSaveTone : undefined}
+              onToneClear={currentRun ? handleClearTone : () => setSimulationTone("")}
               onToneFromBrand={handleToneFromBrand}
-              run={simulationRun}
-              optimized={simulationOptimized}
-              retest={simulationRetest}
+              run={currentRun}
+              optimized={optimized}
+              retest={currentRun ? simulationRetest : null}
               products={simulationProducts}
               selectedProductId={selectedSimulationProductId}
-              loading={simulationLoading}
+              pending={pending}
               canRun={Boolean(simulationScenario.trim() && simulationProducts.length > 0)}
-              canOptimize={Boolean(
-                simulationRun?.result?.gap_analysis?.length &&
-                  optimizationMode !== "feed",
-              )}
-              canRetest={Boolean(
-                simulationRun && simulationOptimized && optimizationMode !== "feed",
-              )}
+              canOptimize={Boolean(copy && targetGap)}
+              canRetest={Boolean(copy && optimized)}
               onRun={handleRunSimulation}
               onOptimize={handleOptimizeSimulation}
               onRetest={handleRetestSimulation}
               onSelectProduct={(productId) => {
+                if (productId !== selectedSimulationProductId) {
+                  setSimulationOptimized(null);
+                  setSimulationRetest(null);
+                }
                 setSelectedSimulationProductId(productId);
-                setSimulationGuideNotice(null);
+                setSimulationError(null);
               }}
             />
           </div>
-          <section className="panel__card panel__card--secondary">
-            <div className="panel__header">
-              <h3>Past simulation work</h3>
-              <button
-                type="button"
-                className="panel__action panel__action--ghost"
-                onClick={() => setSimulationSecondaryOpen((open) => !open)}
-              >
-                {simulationSecondaryOpen ? "Hide secondary" : "Show secondary"}
-              </button>
-            </div>
-            <p className="panel__subheading">Past runs and lessons</p>
-            <p className="panel__step-helper">
-              Keep focus on the active simulation flow; expand when you need past runs or lessons.
-            </p>
-            {!simulationSecondaryOpen ? (
-              <p className="panel__muted">
-                Secondary records are collapsed to reduce noise during active optimization.
-              </p>
-            ) : (
-              <div className="panel__form">
-                <SimulationLessons lessons={simulationLessons} />
-                <SimulationHistory
-                  runs={simulationRuns}
-                  activeRunId={simulationRun?.run_id}
-                  productLabels={simulationProductLabels}
-                  onSelect={handleSelectSimulationRun}
-                  onAttach={handleAttachRun}
-                  attachLabel={productName}
-                  attachDisabled={!productId}
-                  onOpenExperiments={handleOpenExperiments}
-                />
-              </div>
-            )}
-          </section>
-          {simulationScenarioDirty && (
-            <div className="detail__note">
-              Scenario edited locally. Run to refresh results.
-            </div>
-          )}
+          <details className="workspace-disclosure" id="simulation-history" tabIndex={-1}>
+            <summary>Past runs and lessons</summary>
+            <SimulationLessons lessons={simulationLessons} />
+            <SimulationHistory
+              runs={simulationRuns}
+              activeRunId={simulationRun?.run_id}
+              productLabels={simulationProductLabels}
+              onSelect={handleSelectSimulationRun}
+              onAttach={handleAttachRun}
+              attachLabel={productName}
+              attachDisabled={!productId}
+              onOpenExperiments={handleOpenExperiments}
+            />
+          </details>
         </div>
       </main>
     </div>

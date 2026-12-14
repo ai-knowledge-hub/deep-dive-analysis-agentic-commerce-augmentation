@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { rankEvidence } from "../../lib/evidence-ranking";
 import { useAppUser } from "../../lib/auth";
 import type {
   EvidenceAnalyzeResponse,
@@ -111,11 +112,11 @@ export default function EvidencePage() {
           },
         }));
         const alignmentScores =
-          snapshot.plan?.alignment?.research?.per_item?.map((score) => ({
+          snapshot.plan?.alignment?.research?.per_item?.flatMap((score) => score.score == null ? [] : [{
             product_id: score.product_id ?? "",
-            score: score.score ?? 0,
+            score: score.score,
             alignment_reasoning: score.alignment_reasoning,
-          })) ?? [];
+          }]) ?? [];
         const goals = snapshot.goal_state?.extracted_goals ?? [];
         const inferred = snapshot.intentionality_profiles ?? [];
         const nextAnalysis: EvidenceAnalyzeResponse = {
@@ -153,15 +154,8 @@ export default function EvidencePage() {
       analysis.goals?.[0] ??
       "";
     if (!goal) return;
-    const scores = analysis.alignment_scores ?? [];
-    const topScore = [...scores].sort(
-      (a, b) => (b.score ?? 0) - (a.score ?? 0),
-    )[0];
-    const winner =
-      topScore &&
-      analysis.evidence_products?.find(
-        (item) => item.id === topScore.product_id,
-      );
+    const { sortedScores, normalizedEvidenceProducts } = rankEvidence(analysis);
+    const winner = sortedScores.length ? normalizedEvidenceProducts[0] : undefined;
     void extractEvidenceSignals(
       {
         goal,
@@ -417,10 +411,10 @@ export default function EvidencePage() {
         onRequestDeleteExperimentsBulk={handleBulkDeleteExperiments}
       />
       <main className="main main--detail">
-        <div className="detail">
+        <div className="detail lab-page">
           <DetailHeader
             title="Evidence Discovery"
-            subtitle="Review the latest evidence analysis and optimized representation."
+            subtitle="See which products matched the buyer’s question and why."
             onMenu={() => setSidebarOpen(true)}
             onBack={() => router.push("/lab")}
           />
@@ -436,12 +430,7 @@ export default function EvidencePage() {
             onOpenChat={() => router.push("/lab")}
             onOpenSimulation={() => router.push("/simulation")}
             onOpenExperiments={() => router.push("/experiments")}
-            usePageScroll
           />
-          <div className="detail__note">
-            Evidence runs sync from the latest chat query. Run a new query to
-            refresh.
-          </div>
         </div>
       </main>
     </div>

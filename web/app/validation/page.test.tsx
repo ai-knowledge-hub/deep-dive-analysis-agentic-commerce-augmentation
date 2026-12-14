@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import * as api from "../../lib/api";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,34 +43,20 @@ vi.mock("../../components/layout/HistoryDrawer", () => ({
 vi.mock("../../components/layout/DetailHeader", () => ({
   DetailHeader: ({
     title,
+    actions,
     backLabel,
     onBack,
   }: {
     title: string;
+    actions?: ReactNode;
     backLabel?: string;
     onBack?: () => void;
   }) => (
     <header>
       <h1>{title}</h1>
+      {actions}
       {backLabel && onBack ? <button onClick={onBack}>{backLabel}</button> : null}
     </header>
-  ),
-}));
-
-vi.mock("../../components/validation/ValidationFlowHeader", () => ({
-  ValidationFlowHeader: ({
-    nextAction,
-    onRunNextAction,
-    onOpenExperiments,
-  }: {
-    nextAction: { label: string };
-    onRunNextAction: () => void;
-    onOpenExperiments: () => void;
-  }) => (
-    <div>
-      <button onClick={onRunNextAction}>{nextAction.label}</button>
-      <button onClick={onOpenExperiments}>Open Experiments</button>
-    </div>
   ),
 }));
 
@@ -137,10 +124,12 @@ describe("ValidationPage", () => {
     const user = userEvent.setup();
     render(<ValidationPage />);
 
-    expect(await screen.findByText(/Run context preserved/i)).toBeInTheDocument();
-    expect(screen.getByText(/opened from the selected run/i)).toBeInTheDocument();
+    await screen.findByText("Check the test settings");
+    await user.click(screen.getByRole("button", { name: "Review settings" }));
+    expect(screen.getByLabelText(/^Item$/i)).toHaveFocus();
+    expect(api.createValidationJob).not.toHaveBeenCalled();
     expect(screen.getByText(/^Provider defaults$/i)).toBeVisible();
-    expect(screen.getByText(/openai: ready/i)).not.toBeVisible();
+    expect(await screen.findByText(/openai: ready/i)).not.toBeVisible();
     expect(screen.getByPlaceholderText(/Paste a saved variant if needed/i)).toBeInTheDocument();
     expect(
       screen.queryByPlaceholderText(/Paste a saved variant reference if needed/i),
@@ -163,21 +152,44 @@ describe("ValidationPage", () => {
 
     render(<ValidationPage />);
 
-    await screen.findByText(/Synthetic validation signal/i);
+    await screen.findByText(/Synthetic validation/i);
 
     await user.click(screen.getByRole("button", { name: /Select a validation item/i }));
 
     expect(screen.getByLabelText(/^Item$/i)).toHaveFocus();
-    expect(
-      screen.getByText(/Select an item in Step 2 to create a synthetic validation job/i),
-    ).toBeInTheDocument();
+    expect(api.createValidationJob).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late observation summary after switching experiments", async () => {
+    const user = userEvent.setup();
+    listExperimentsMock.mockResolvedValue({ experiments: [
+      { id: "exp-1", name: "First experiment" },
+      { id: "exp-2", name: "Second experiment" },
+    ] });
+    let resolveFirst!: (value: unknown) => void;
+    const first = new Promise((resolve) => { resolveFirst = resolve; });
+    getExperimentValidationSummaryMock.mockImplementation((id) =>
+      id === "exp-1" ? first : Promise.resolve({
+        summary: { total_logged: 2, verified_runs: 0, accuracy: 0 },
+      }),
+    );
+    render(<ValidationPage />);
+    await screen.findByText("Check the test settings");
+    await user.selectOptions(screen.getByLabelText(/^Experiment$/), "exp-2");
+    expect(await screen.findByText("2 logged · 0 verified")).toBeVisible();
+    await act(async () => {
+      resolveFirst({ summary: { total_logged: 8, verified_runs: 8, accuracy: 1 } });
+      await first;
+    });
+    expect(screen.getByText("2 logged · 0 verified")).toBeVisible();
+    expect(screen.queryByText(/% accuracy/)).toBeNull();
   });
 
   it("uses readable provider labels", async () => {
     const user = userEvent.setup();
     render(<ValidationPage />);
 
-    await screen.findByText(/Synthetic validation signal/i);
+    await screen.findByText(/Synthetic validation/i);
 
     await user.selectOptions(screen.getByLabelText(/^Mode$/i), "provider_openai_mcp");
 
@@ -231,9 +243,9 @@ describe("ValidationPage", () => {
 
     render(<ValidationPage />);
 
-    await screen.findByText(/Synthetic validation signal/i);
+    await screen.findByText(/Synthetic validation/i);
 
-    await user.selectOptions(screen.getByLabelText(/Entity type/i), "copy_revision");
+    await user.selectOptions(screen.getByLabelText(/Item type/i), "copy_revision");
 
     expect(
       await screen.findAllByRole("option", {

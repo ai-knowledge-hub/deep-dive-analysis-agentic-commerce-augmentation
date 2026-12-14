@@ -1,3 +1,4 @@
+import * as api from "../../lib/api";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React, { type ReactNode } from "react";
@@ -51,23 +52,20 @@ vi.mock("../../components/layout/HistoryDrawer", () => ({
 vi.mock("../../components/layout/DetailHeader", () => ({
   DetailHeader: ({
     title,
+    actions,
     backLabel,
     onBack,
   }: {
     title: string;
+    actions?: ReactNode;
     backLabel?: string;
     onBack?: () => void;
   }) => (
     <header>
       <h1>{title}</h1>
+      {actions}
       {backLabel && onBack ? <button onClick={onBack}>{backLabel}</button> : null}
     </header>
-  ),
-}));
-
-vi.mock("../../components/simulation/SimulationPanel", () => ({
-  SimulationPanel: ({ canRun }: { canRun: boolean }) => (
-    <div>Simulation Panel {canRun ? "ready" : "not ready"}</div>
   ),
 }));
 
@@ -127,6 +125,7 @@ describe("SimulationPage", () => {
     getSimulationRunMock.mockResolvedValue({
       run: {
         id: "sim-1",
+        product_id: "prod-1",
         query: "Find the best product",
         result: {
           winner_id: "prod-1",
@@ -149,9 +148,9 @@ describe("SimulationPage", () => {
     const user = userEvent.setup();
     render(<SimulationPage />);
 
-    expect(await screen.findByText(/Run context preserved/i)).toBeInTheDocument();
-    expect(screen.getByText(/opened from the selected run/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Past simulation work/i })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("Find the best product")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Past runs" }));
+    expect(document.getElementById("simulation-history")).toHaveAttribute("open");
     expect(screen.getByText(/Past runs and lessons/i)).toBeInTheDocument();
     expect((await screen.findAllByText(/Product 1/i)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/^prod-1$/i)).not.toBeInTheDocument();
@@ -174,13 +173,40 @@ describe("SimulationPage", () => {
 
     render(<SimulationPage />);
 
-    expect(await screen.findByText(/Simulation Panel not ready/i)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Enter scenario" }));
+    expect(screen.getByLabelText("Buyer scenario")).toHaveFocus();
+    expect(api.runSimulation).not.toHaveBeenCalled();
+  });
 
-    await user.click(screen.getByRole("button", { name: /Define scenario and products/i }));
+  it("opens the selected copy without generating it and invalidates scores after an edit", async () => {
+    const user = userEvent.setup();
+    const { run } = await getSimulationRunMock();
+    run.result.gap_analysis = [{ product_id: "prod-1", missing_signals: ["Price"] }];
+    render(<SimulationPage />);
+    await user.click(await screen.findByRole("button", { name: "Review copy" }));
+    const copy = screen.getByLabelText("Product description");
+    expect(copy).toHaveFocus();
+    const generate = screen.getByRole("button", { name: "Generate optimized copy" });
+    expect(generate).toBeEnabled();
+    expect(api.optimizeSimulation).not.toHaveBeenCalled();
+    await user.type(copy, "!");
+    expect(generate).toBeDisabled();
+    expect(screen.queryByText(/Top match ·/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Run simulation" })).toBeEnabled();
+  });
 
-    await waitFor(() =>
-      expect(screen.getByLabelText(/Simulation workspace/i)).toHaveFocus(),
-    );
-    expect(screen.getByText(/Add buyer intent before running simulation/i)).toBeInTheDocument();
+  it("requires a gap for the selected product and a fresh run after edits", async () => {
+    const user = userEvent.setup();
+    const { run } = await getSimulationRunMock();
+    run.result.gap_analysis = [{ product_id: "other", missing_signals: ["Price"] }];
+    render(<SimulationPage />);
+    await screen.findByText(/No gap report is available/);
+    await user.click(screen.getByRole("button", { name: "Review products" }));
+    expect(screen.getByRole("button", { name: "Generate optimized copy" })).toBeDisabled();
+    expect(api.optimizeSimulation).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Buyer scenario"), " under £50");
+    expect(screen.queryByRole("button", { name: "Open experiments" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review scenario" }));
+    expect(api.runSimulation).not.toHaveBeenCalled();
   });
 });

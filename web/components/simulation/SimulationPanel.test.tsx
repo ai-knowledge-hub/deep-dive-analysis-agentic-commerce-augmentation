@@ -43,7 +43,7 @@ describe("SimulationPanel", () => {
     expect(screen.getByText(/No ACP feed preview yet/i)).toBeInTheDocument();
     expect(screen.getByText(/No UCP feed preview yet/i)).toBeInTheDocument();
     expect(screen.getByText(/current feed shape/i)).toBeInTheDocument();
-    expect(screen.getByText(/Secondary insights \(gaps, feeds, lessons\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Gaps, feed checks and lessons/i)).toBeInTheDocument();
     expect(screen.queryByText(/evidence snapshot/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/feed snapshot/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/ACP\/UCP payloads/i)).not.toBeInTheDocument();

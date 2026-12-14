@@ -5,39 +5,39 @@ import { describe, expect, it, vi } from "vitest";
 import { ValidationFlowHeader } from "./ValidationFlowHeader";
 
 describe("ValidationFlowHeader", () => {
-  it("surfaces one primary next validation action before outcome detail", () => {
-    const onRunNextAction = vi.fn();
-    render(
-      <ValidationFlowHeader
-        currentStep={2}
-        steps={[
-          { id: 1, label: "Provider defaults", done: true },
-          { id: 2, label: "Run synthetic validation", done: false },
-        ]}
-        nextAction={{
-          label: "Create synthetic validation",
-          helper: "Run a fast validation before reviewing secondary evidence.",
-        }}
-        winnerLabel="No result yet"
-        scoreText="--"
-        evidenceText="--"
-        observedLogged={0}
-        observedVerified={0}
-        observedAccuracyText="--"
-        observedUnlockReady={false}
-        hasSyntheticResult={false}
-        onRunNextAction={onRunNextAction}
-        onOpenExperiments={vi.fn()}
-      />,
+  const defaults = {
+    item: "Trial", manualEntry: false, hasResult: false, providerError: false,
+    providerHandoff: false, onOpenSettings: vi.fn(),
+  };
+
+  it("opens a collapsed section and moves focus into it", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<>
+      <ValidationFlowHeader {...defaults} />
+      <details id="validation-comparison" tabIndex={-1}><summary>Results</summary></details>
+    </>);
+    fireEvent.click(screen.getByRole("button", { name: "Compare variants" }));
+    const comparison = screen.getByText("Results").closest("details");
+    expect(comparison).toHaveAttribute("open");
+    expect(comparison).toHaveFocus();
+  });
+
+  it("opens manual entry without submitting, then prioritizes the returned result", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const submit = vi.fn();
+    const view = (hasResult: boolean) => (
+      <form onSubmit={submit}>
+        <ValidationFlowHeader {...defaults} manualEntry hasResult={hasResult} />
+        <textarea id="provider-result" />
+        <section id="validation-result" tabIndex={-1}>Returned score</section>
+      </form>
     );
-
-    expect(screen.getByText(/Next recommended action/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Create synthetic validation/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Validation outcome summary/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Create synthetic validation/i }));
-    expect(onRunNextAction).toHaveBeenCalledTimes(1);
+    const { rerender } = render(view(false));
+    fireEvent.click(screen.getByRole("button", { name: "Open result form" }));
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    rerender(view(true));
+    fireEvent.click(screen.getByRole("button", { name: "View result" }));
+    expect(screen.getByText("Returned score")).toHaveFocus();
+    expect(submit).not.toHaveBeenCalled();
   });
 });
