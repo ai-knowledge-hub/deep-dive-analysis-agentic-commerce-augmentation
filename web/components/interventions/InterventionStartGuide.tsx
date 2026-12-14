@@ -1,216 +1,89 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React from "react";
 import { softenOperatorText } from "../../lib/operatorDisplayLanguage";
-import { formatApprovalSummary } from "./interventionDisplay";
-import { sortByPriorityAndRisk } from "./interventionLogic";
-import type {
-  ApprovalItem,
-  CommandItem,
-  EscalationItem,
-  PauseItem,
-  Priority,
-  RetryItem,
-  RiskLevel,
-} from "./interventionTypes";
+import { focusSection, SectionLinks } from "../layout/SectionLinks";
+import { formatAgentRunLabel } from "../agent-runs/agentRunLabels";
+import { approvalTitle, interventionTarget } from "./interventionDisplay";
+import { formatRunLabel } from "./interventionLogic";
+import type { InterventionItem } from "./interventionTypes";
 
-type Guide =
-  | {
-      title: string;
-      summary: string;
-      chip: string;
-      cta: string;
-      tone: "attention" | "default";
-      action: "approve";
-      actionId: string;
-    }
-  | {
-      title: string;
-      summary: string;
-      chip: string;
-      cta: string;
-      tone: "attention" | "default";
-      action: "open" | "control";
-      runId: string;
-      control?: "start" | "pause" | "step";
-    }
-  | {
-      title: string;
-      summary: string;
-      chip: string;
-      cta: string;
-      tone: "default";
-      action: "runs";
-    };
-
-type Props = {
-  escalations: EscalationItem[];
-  commands: CommandItem[];
-  approvals: ApprovalItem[];
-  retries: RetryItem[];
-  pauses: PauseItem[];
-  busyKey: string | null;
-  onApprove: (actionId: string) => void;
-  onOpenRun: (runId: string) => void;
-  onControlRun: (runId: string, action: "start" | "pause" | "step") => void;
-  onOpenRuns: () => void;
-};
-
-type Candidate = Guide & {
-  priority: Priority;
-  risk: RiskLevel;
-  run: ApprovalItem["run"];
-};
-
-function buildGuide({
-  escalations,
-  commands,
-  approvals,
-  retries,
-  pauses,
-}: Pick<Props, "escalations" | "commands" | "approvals" | "retries" | "pauses">): Guide {
-  const candidates: Candidate[] = [
-    ...escalations.map((item) => ({
-      title: "Start with escalation",
-      summary: softenOperatorText(`${item.title}. ${item.summary}`),
-      chip: "Escalation",
-      cta: "Open run",
-      tone: "attention",
-      action: "open",
-      runId: item.run.id,
-      priority: item.priority,
-      risk: item.risk,
-      run: item.run,
-    }) satisfies Candidate),
-    ...commands.map((item) => ({
-      title: "Start with recovery work",
-      summary: softenOperatorText(`${item.title}. ${item.summary}`),
-      chip: "Recovery",
-      cta: "Open run",
-      tone: "attention",
-      action: "open",
-      runId: item.run.id,
-      priority: item.priority,
-      risk: item.risk,
-      run: item.run,
-    }) satisfies Candidate),
-    ...approvals.map((item) => ({
-      title: "Start with approval",
-      summary: formatApprovalSummary(item),
-      chip: "Approval",
-      cta: "Approve selected action",
-      tone: "attention",
-      action: "approve",
-      actionId: item.action.id,
-      priority: item.priority,
-      risk: item.risk,
-      run: item.run,
-    }) satisfies Candidate),
-    ...retries.map((item) => ({
-      title: "Start with resume",
-      summary: softenOperatorText(item.summary),
-      chip: "Resume",
-      cta: item.control === "start" ? "Resume selected run" : "Step selected run",
-      tone: "attention",
-      action: "control",
-      runId: item.run.id,
-      control: item.control,
-      priority: item.priority,
-      risk: item.risk,
-      run: item.run,
-    }) satisfies Candidate),
-    ...pauses.map((item) => ({
-      title: "Start with pause decision",
-      summary: softenOperatorText(item.summary),
-      chip: "Pause",
-      cta: "Pause selected run",
-      tone: "attention",
-      action: "control",
-      runId: item.run.id,
-      control: "pause",
-      priority: item.priority,
-      risk: item.risk,
-      run: item.run,
-    }) satisfies Candidate),
-  ];
-
-  const candidate = sortByPriorityAndRisk(candidates)[0];
-  if (candidate) return candidate;
-
-  return {
-    title: "No decision needed",
-    summary:
-      "No intervention items are waiting. Return to Runs when you want to supervise execution.",
-    chip: "Clear",
-    cta: "Open runs",
-    tone: "default",
-    action: "runs",
-  };
+function describeReview(item: InterventionItem) {
+  const run = formatRunLabel(item.run);
+  switch (item.kind) {
+    case "approval":
+      return {
+        title: approvalTitle(item),
+        summary: item.run.objective ? formatAgentRunLabel(item.run) : `${run} is waiting for your decision.`,
+        label: "Review approval",
+      };
+    case "retry":
+      return {
+        title: item.control === "start" ? "Review before resuming" : "Review the next step",
+        summary: `${run} has approved work. Check what will happen before continuing.`,
+        label: "Review run controls",
+      };
+    case "pause":
+      return {
+        title: "Check the active run",
+        summary: `${run} is active. Review its progress before deciding whether to pause.`,
+        label: "Review pause options",
+      };
+    case "command":
+      return {
+        title: "Review command history",
+        summary: softenOperatorText(item.title),
+        label: "Review command",
+      };
+    case "escalation":
+      return {
+        title: "Investigate an escalation",
+        summary: softenOperatorText(item.title),
+        label: "Review escalation",
+      };
+  }
 }
 
-export function InterventionStartGuide({
-  escalations,
-  commands,
-  approvals,
-  retries,
-  pauses,
-  busyKey,
-  onApprove,
-  onOpenRun,
-  onControlRun,
-  onOpenRuns,
-}: Props) {
-  const guide = useMemo(
-    () => buildGuide({ escalations, commands, approvals, retries, pauses }),
-    [approvals, commands, escalations, pauses, retries],
-  );
-  const disabled =
-    guide.action === "approve"
-      ? busyKey === `decision:${guide.actionId}:approve` ||
-        busyKey === `decision:${guide.actionId}:reject`
-      : guide.action === "control" && guide.control
-        ? busyKey === `control:${guide.runId}:${guide.control}`
-        : false;
+type Props = {
+  first?: InterventionItem;
+  incomplete: boolean;
+  sections: [string, string][];
+};
 
+export function InterventionStartGuide({ first, incomplete, sections }: Props) {
+  const review = first && describeReview(first);
   return (
-    <section className="control-surface control-grid__full agent-start-guide">
-      <div className="control-section__header">
-        <div>
-          <span className="control-section__eyebrow">Start here</span>
-          <h3 className="control-section__title">{guide.title}</h3>
-          <div className="control-section__summary">
-            Interventions keeps the highest-priority operator decision above the queue.
-          </div>
+    <section className="next-step" aria-label="Intervention guidance">
+      <div className="next-step__content">
+        <div className="next-step__copy">
+          {first && review ? (
+            <>
+              <div className="next-step__context">
+                <span>Next review</span>
+                <span className="next-step__status">{first.priority} priority · {first.risk} risk</span>
+              </div>
+              <h3>{review.title}</h3>
+              <p>{review.summary}</p>
+            </>
+          ) : (
+            <>
+              <h3>{incomplete ? "Queue partially available" : "No decisions waiting"}</h3>
+              <p>{incomplete
+                ? "Open Runs to check individual histories or refresh the queue."
+                : "Open Runs to check progress or review past work."}</p>
+            </>
+          )}
         </div>
-        <span
-          className={`control-chip ${
-            guide.tone === "attention" ? "control-chip--attention" : ""
-          }`}
-        >
-          {guide.chip}
-        </span>
+        {first && review && (
+          <div className="next-step__actions">
+            <button type="button" className="button button--primary"
+              onClick={() => focusSection(interventionTarget(first))}>
+              {review.label}
+            </button>
+          </div>
+        )}
       </div>
-      <div className="panel__notice panel__notice--info">{guide.summary}</div>
-      <div className="panel__actions">
-        <button
-          type="button"
-          className="button button--primary"
-          disabled={disabled}
-          onClick={() => {
-            if (guide.action === "approve") {
-              onApprove(guide.actionId);
-            } else if (guide.action === "control" && guide.control) {
-              onControlRun(guide.runId, guide.control);
-            } else if (guide.action === "open") {
-              onOpenRun(guide.runId);
-            } else {
-              onOpenRuns();
-            }
-          }}
-        >
-          {guide.cta}
-        </button>
-      </div>
+      {sections.length > 0 && <SectionLinks label="Queue sections" sections={sections} />}
     </section>
   );
 }

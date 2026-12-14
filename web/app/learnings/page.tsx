@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAppUser } from "../../lib/auth";
 
-import { ControlPlaneBriefing } from "../../components/layout/ControlPlaneBriefing";
 import { formatAgentRunLabel } from "../../components/agent-runs/agentRunLabels";
 import { DetailHeader } from "../../components/layout/DetailHeader";
 import { Sidebar } from "../../components/layout/Sidebar";
@@ -19,7 +18,7 @@ import {
   listAgentRuns,
 } from "../../lib/api";
 import { formatOperatorActionName } from "../../lib/operatorDisplayLanguage";
-import { buildRunsHref } from "../../lib/routes";
+import { buildExperimentHref, buildRunsHref } from "../../lib/routes";
 import type {
   AgentRun,
   AgentRunEvent,
@@ -33,16 +32,6 @@ type LearningSignal = {
   title: string;
   summary: string;
   category: "policy" | "failure" | "execution";
-};
-
-type Recommendation = InsightRecommendation;
-
-type LearningGroup = {
-  id: string;
-  title: string;
-  summary: string;
-  emptyLabel: string;
-  signals: LearningSignal[];
 };
 
 function formatPercent(value?: number | null): string {
@@ -69,12 +58,7 @@ function buildSignal(run: AgentRun, event: AgentRunEvent): LearningSignal {
     : status === "failed"
       ? "failure"
       : "execution";
-  const title =
-    category === "policy"
-      ? `${formatAgentRunLabel(run)} triggered a policy learning`
-      : category === "failure"
-        ? `${formatAgentRunLabel(run)} exposed a failure mode`
-        : `${formatAgentRunLabel(run)} completed an execution step`;
+  const title = formatAgentRunLabel(run);
   const summary =
     event.note ||
     `Recent ${category} signal on ${formatOperatorActionName(event.capability_name ?? "the active workflow")}.`;
@@ -106,73 +90,174 @@ function pickInterestingEvent(events: AgentRunEvent[]): AgentRunEvent | null {
 }
 
 function buildRecommendations(
-  summary: OverviewSummaryResponse | null,
-  changes: OverviewChangesResponse | null,
+  { kpis }: OverviewSummaryResponse,
+  changes: OverviewChangesResponse,
   signals: LearningSignal[],
-): Recommendation[] {
-  const recommendations: Recommendation[] = [];
-
-  if ((summary?.kpis.validation.unlock_ready ?? false) === false) {
+  missingEvents: number,
+): InsightRecommendation[] {
+  const recommendations: InsightRecommendation[] = [];
+  const { verified_runs: verified, required_runs: required, unlock_ready: ready } = kpis.validation;
+  if (ready === false) {
     recommendations.push({
-      title: "Close validation gaps",
-      summary:
-        "Observed validation is still not consistently unlock-ready. Tighten validation coverage before broadening autonomous execution.",
+      title: "Review validation gaps",
+      summary: verified != null && required != null && verified < required
+        ? `${verified} of ${required} required runs verified. Check the remaining results before expanding automation.`
+        : "Validation requirements are still unmet. Check accuracy and the number of verified runs.",
       href: "/validation",
       cta: "Open validation",
     });
   }
-
-  if ((summary?.kpis.protocol_readiness.score ?? 1) < 0.7) {
+  const score = kpis.protocol_readiness.score;
+  if (score != null && score < 70) {
     recommendations.push({
-      title: "Raise protocol readiness",
-      summary:
-        "Protocol readiness is still soft. Use readiness issues and product semantics to improve external agent interoperability.",
+      title: "Improve protocol readiness",
+      summary: "Check which product details external agents still need.",
       href: "/alignment",
       cta: "Open alignment",
     });
   }
-
-  if ((changes?.top_gap_signals?.length ?? 0) > 0) {
+  const gap = changes.top_gap_signals?.[0];
+  if (gap?.signal) {
     recommendations.push({
-      title: "Address top gap signals",
-      summary: `The strongest gap signal right now is ${changes?.top_gap_signals?.[0]?.signal ?? "unknown"}. This should shape the next experiment or representation update.`,
+      title: "Test the most frequent gap",
+      summary: `Plan a comparison that addresses “${gap.signal}”.`,
       href: "/experiments",
       cta: "Open experiments",
     });
   }
-
-  if (signals.some((signal) => signal.category === "failure" || signal.category === "policy")) {
+  if (signals.some((signal) => signal.category !== "execution")) {
     recommendations.push({
-      title: "Review recent execution drift",
-      summary:
-        "Recent failed or policy-sensitive runs suggest the system still needs guided supervision on some paths. Review the intervention queue before increasing autonomy.",
+      title: "Review recent decisions",
+      summary: "Check whether a failure or policy event needs your attention.",
       href: "/interventions",
       cta: "Open interventions",
     });
   }
-
-  if (recommendations.length === 0) {
+  if (!recommendations.length) {
     recommendations.push({
-      title: "Keep supervised execution moving",
-      summary:
-        "Current signals look stable. Use recent insights to keep the next batch of runs moving and expand autonomy carefully.",
+      title: "Review recent runs",
+      summary: missingEvents || ready == null || score == null
+        ? "Some information is unavailable. Check the run history before deciding what to do next."
+        : "No follow-ups surfaced in the available data. Check outcomes in Runs.",
       href: "/runs",
-      cta: "Open runs",
+      cta: "View run history",
     });
   }
+  return recommendations;
+}
 
-  return recommendations.slice(0, 4);
+type Insights = {
+  summary: OverviewSummaryResponse;
+  changes: OverviewChangesResponse;
+  signals: LearningSignal[];
+  missingEvents: number;
+};
+
+function InsightDetails({ data, onOpen }: { data: Insights; onOpen: (href: string) => void }) {
+  const { summary, changes, signals, missingEvents } = data;
+  const { validation, protocol_readiness, battery_health, simulation, evidence } = summary.kpis;
+  const experiment = changes.latest_experiment;
+  const lesson = changes.latest_simulation_lesson;
+  const gap = changes.top_gap_signals?.[0];
+  const recommendations = buildRecommendations(summary, changes, signals, missingEvents);
+  const groups = [
+    { title: "Decision signals", items: signals.filter((item) => item.category !== "execution") },
+    { title: "Execution signals", items: signals.filter((item) => item.category === "execution") },
+  ];
+
+  return (
+    <>
+      <InsightsStartGuide recommendations={recommendations} onOpen={onOpen} />
+      <div className="insight-columns">
+        <section className="review-section" id="changes" aria-labelledby="changes-title" tabIndex={-1}>
+          <h3 id="changes-title">What changed</h3>
+          <dl className="insight-changes">
+            <div>
+              <dt>Latest experiment</dt>
+              <dd>
+                {experiment?.id ? (
+                  <button type="button" onClick={() => onOpen(buildExperimentHref(experiment.id))}>
+                    {experiment.name || "Open latest experiment"}
+                  </button>
+                ) : experiment?.name || "No experiment recorded"}
+                {experiment?.winner_label && <small>Winner · {experiment.winner_label}</small>}
+              </dd>
+            </div>
+            <div>
+              <dt>Latest simulation lesson</dt>
+              <dd>{lesson?.summary || "No lesson recorded"}
+                {lesson?.confidence != null && <small>Confidence · {formatDecimal(lesson.confidence)}</small>}
+              </dd>
+            </div>
+            <div>
+              <dt>Most frequent gap · Last 30 days</dt>
+              <dd>{gap?.signal ? `${gap.signal} · ${gap.count} ${gap.count === 1 ? "mention" : "mentions"}`
+                : "No gap recorded"}</dd>
+            </div>
+          </dl>
+        </section>
+        <section className="review-section" id="readiness" aria-labelledby="readiness-title" tabIndex={-1}>
+          <h3 id="readiness-title">Readiness</h3>
+          <dl className="insight-metrics">
+            <div><dt>Validation accuracy</dt><dd>{validation.verified_runs === 0 ? "No verified runs" : formatPercent(validation.accuracy)}</dd></div>
+            <div><dt>Validation requirements</dt>
+              <dd>{validation.unlock_ready == null ? "Unavailable" : validation.unlock_ready ? "Met" : "Not met"}</dd>
+            </div>
+            <div><dt>Protocol readiness</dt><dd>{protocol_readiness.score == null ? "Unavailable" : `${protocol_readiness.score}/100`}</dd></div>
+            <div><dt>Battery coverage</dt><dd>{formatPercent(battery_health.coverage_score)}</dd></div>
+            <div><dt>Query redundancy</dt><dd>{formatPercent(battery_health.redundancy_rate)}</dd></div>
+            <div><dt>Simulated lift</dt><dd>{formatDecimal(simulation.avg_lift)}</dd></div>
+            <div><dt>Evidence-backed lift</dt><dd>{formatDecimal(evidence.avg_lift)}</dd></div>
+          </dl>
+        </section>
+      </div>
+
+      <section className="review-section" id="signals" aria-labelledby="signals-title" tabIndex={-1}>
+        <h3 id="signals-title">Run signals <span>{signals.length}</span></h3>
+        {missingEvents > 0 && (
+          <p role="status">Event history unavailable for {missingEvents} {missingEvents === 1 ? "run" : "runs"}. Refresh to try again.</p>
+        )}
+        {!signals.length && !missingEvents && <p>No signals found in recent runs.</p>}
+        {groups.map(({ title, items }) => items.length > 0 && (
+          <div key={title} className="insight-signals">
+            <h4>{title}</h4>
+            {items.map(({ run, event, category, title: runLabel, summary: note }) => (
+              <button key={run.id} type="button" onClick={() => onOpen(buildRunsHref({ runId: run.id }))}>
+                <strong>{runLabel}</strong>
+                <span>{note}</span>
+                <small>{category} · {run.status || "unknown"} · {formatDateTime(event.timestamp)}</small>
+              </button>
+            ))}
+          </div>
+        ))}
+      </section>
+
+      {recommendations.length > 1 && (
+        <section className="review-section" id="follow-ups" aria-labelledby="follow-ups-title" tabIndex={-1}>
+          <h3 id="follow-ups-title">Other follow-ups</h3>
+          {recommendations.slice(1).map((item) => (
+            <div className="insight-follow-up" key={item.href}>
+              <div><h4>{item.title}</h4><p>{item.summary}</p></div>
+              <button type="button" className="button button--ghost" onClick={() => onOpen(item.href)}>
+                {item.cta}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
 }
 
 export default function LearningsPage() {
-  const router = useRouter();
   const { user } = useAppUser();
-  const userId = user?.id ?? null;
+  return <InsightsWorkspace key={user?.id} userId={user?.id ?? null} />;
+}
 
-  const [summary, setSummary] = useState<OverviewSummaryResponse | null>(null);
-  const [changes, setChanges] = useState<OverviewChangesResponse | null>(null);
-  const [signals, setSignals] = useState<LearningSignal[]>([]);
-  const [loading, setLoading] = useState(false);
+function InsightsWorkspace({ userId }: { userId: string | null }) {
+  const router = useRouter();
+  const [data, setData] = useState<Insights | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
 
@@ -186,28 +271,23 @@ export default function LearningsPage() {
         getOverviewChanges("client", 30, userId),
         listAgentRuns({ limit: 8 }, userId),
       ]);
-      setSummary(summaryData);
-      setChanges(changesData);
-
       const runs = runsResponse.runs ?? [];
       const eventCandidates = runs.filter(isLearningCandidateRun).slice(0, 6);
-      const eventRows = await Promise.all(
+      const eventRows = await Promise.allSettled(
         eventCandidates.map(async (run) => {
-          try {
-            const response = await getAgentRunEvents(
-              run.id,
-              { limit: 12, event_type: "all" },
-              userId,
-            );
-            const interesting = pickInterestingEvent(response.events ?? []);
-            return interesting ? buildSignal(run, interesting) : null;
-          } catch {
-            return null;
-          }
+          const response = await getAgentRunEvents(run.id, { limit: 12, event_type: "all" }, userId);
+          const interesting = pickInterestingEvent(response.events ?? []);
+          return interesting ? buildSignal(run, interesting) : null;
         }),
       );
-      setSignals(eventRows.filter((item): item is LearningSignal => Boolean(item)).slice(0, 4));
+      setData({
+        summary: summaryData,
+        changes: changesData,
+        signals: eventRows.flatMap((row) => row.status === "fulfilled" && row.value ? [row.value] : []),
+        missingEvents: eventRows.filter((row) => row.status === "rejected").length,
+      });
     } catch (err) {
+      setData(null);
       setError(err instanceof Error ? err.message : "Unable to load insights.");
     } finally {
       setLoading(false);
@@ -217,41 +297,6 @@ export default function LearningsPage() {
   useEffect(() => {
     void loadLearnings();
   }, [loadLearnings]);
-
-  const recommendations = useMemo(
-    () => buildRecommendations(summary, changes, signals),
-    [changes, signals, summary],
-  );
-  const signalGroups = useMemo<LearningGroup[]>(
-    () => [
-      {
-        id: "decisions",
-        title: "Decision signals",
-        summary: "Policy and failure signals that should shape operator judgement.",
-        emptyLabel: "No policy or failure learning signals were found in recent runs.",
-        signals: signals.filter(
-          (signal) => signal.category === "policy" || signal.category === "failure",
-        ),
-      },
-      {
-        id: "execution",
-        title: "Execution signals",
-        summary: "Completed execution steps that help explain what changed.",
-        emptyLabel: "No completed execution learning signals were found in recent runs.",
-        signals: signals.filter((signal) => signal.category === "execution"),
-      },
-    ],
-    [signals],
-  );
-
-  const briefing = useMemo(() => {
-    if (!userId) {
-      return "Sign in to review what changed across validation, experiments, and recent execution.";
-    }
-    const latestExperiment = changes?.latest_experiment?.name || "No recent experiment recorded";
-    const latestLesson = changes?.latest_simulation_lesson?.summary || "No recent simulation lesson recorded";
-    return `Latest experiment signal: ${latestExperiment}. Latest simulation learning: ${latestLesson}`;
-  }, [changes, userId]);
 
   return (
     <div className="app">
@@ -268,10 +313,10 @@ export default function LearningsPage() {
       />
 
       <main className="main main--detail">
-        <div className="detail">
+        <div className="detail review-page">
           <DetailHeader
             title="Insights"
-            subtitle="What changed recently, why it matters, and where the operator should look next."
+            subtitle="Review recent findings and decide what to test next."
             onMenu={() => setSidebarOpen(true)}
             onBack={() => router.push("/runs")}
             backLabel="Open runs"
@@ -280,191 +325,18 @@ export default function LearningsPage() {
                 type="button"
                 className="button button--ghost"
                 onClick={() => loadLearnings()}
-                disabled={loading}
+                disabled={loading || !userId}
               >
-                {loading ? "Refreshing..." : "Refresh"}
+                {loading && userId ? "Refreshing…" : "Refresh"}
               </button>
             }
           />
 
-          <ControlPlaneBriefing
-            label="Review"
-            title="Insights briefing"
-            subtitle="Insights compress recent platform behavior into operator-readable takeaways."
-            summary={briefing}
-            metrics={[
-              {
-                label: "Decision signals",
-                value: signalGroups[0]?.signals.length ?? 0,
-                tone: (signalGroups[0]?.signals.length ?? 0) > 0 ? "warning" : "default",
-              },
-              { label: "Signals", value: signals.length },
-              { label: "Follow-ups", value: recommendations.length },
-            ]}
-            error={error}
-          />
-
-          <section className="control-grid control-grid--compact control-grid--full">
-            <InsightsStartGuide
-              recommendation={recommendations[0] ?? null}
-              onOpenRecommendation={(href) => router.push(href)}
-              onOpenRuns={() => router.push(buildRunsHref({ runId: null }))}
-            />
-            <section className="control-surface">
-              <div className="control-section__header">
-                <div>
-                  <span className="control-section__eyebrow">Operator path</span>
-                  <h3 className="control-section__title">Recommended follow-ups</h3>
-                  <div className="control-section__summary">
-                    Operator actions ordered before raw learning context.
-                  </div>
-                </div>
-                <span className="control-chip control-chip--attention">
-                  {recommendations.length}
-                </span>
-              </div>
-              <div className="control-list">
-                {recommendations.map((item) => (
-                  <div key={item.title} className="control-list__row">
-                    <div className="control-list__title">{item.title}</div>
-                    <div className="panel__muted">{item.summary}</div>
-                    <div className="detail__actions">
-                      <button
-                        type="button"
-                        className="button button--ghost button--sm"
-                        onClick={() => router.push(item.href)}
-                      >
-                        {item.cta}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="control-surface">
-              <div className="control-section__header">
-                <div>
-                  <span className="control-section__eyebrow">Change log</span>
-                  <h3 className="control-section__title">What changed</h3>
-                </div>
-                <span className="control-chip">30d</span>
-              </div>
-              <div className="control-list">
-                <div className="control-list__row">
-                  <div className="control-list__title">Latest experiment</div>
-                  <div className="control-list__meta">
-                    {changes?.latest_experiment?.winner_label || "No winner recorded"}
-                  </div>
-                  <div className="panel__muted">
-                    {changes?.latest_experiment?.name || "No recent experiment has been recorded in the selected window."}
-                  </div>
-                </div>
-                <div className="control-list__row">
-                  <div className="control-list__title">Latest simulation lesson</div>
-                  <div className="control-list__meta">
-                    Confidence {formatDecimal(changes?.latest_simulation_lesson?.confidence ?? null)}
-                  </div>
-                  <div className="panel__muted">
-                    {changes?.latest_simulation_lesson?.summary || "No recent simulation lesson is available yet."}
-                  </div>
-                </div>
-                <div className="control-list__row">
-                  <div className="control-list__title">Top gap signal</div>
-                  <div className="control-list__meta">
-                    {(changes?.top_gap_signals?.[0]?.count ?? 0) > 0
-                      ? `${changes?.top_gap_signals?.[0]?.count} sightings`
-                      : "No gap signals recorded"}
-                  </div>
-                  <div className="panel__muted">
-                    {changes?.top_gap_signals?.[0]?.signal || "No dominant gap signal surfaced in this window."}
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="control-surface">
-              <div className="control-section__header">
-                <div>
-                  <span className="control-section__eyebrow">Readiness</span>
-                  <h3 className="control-section__title">Readiness status</h3>
-                </div>
-                <span className="control-chip">KPIs</span>
-              </div>
-              <div className="control-list">
-                <div className="control-list__row">
-                  <div className="control-list__title">Validation accuracy</div>
-                  <div className="control-list__meta">{formatPercent(summary?.kpis.validation.accuracy ?? null)}</div>
-                  <div className="panel__muted">
-                    Unlock ready: {summary?.kpis.validation.unlock_ready ? "Yes" : "Not yet"}
-                  </div>
-                </div>
-                <div className="control-list__row">
-                  <div className="control-list__title">Protocol readiness</div>
-                  <div className="control-list__meta">{formatPercent(summary?.kpis.protocol_readiness.score ?? null)}</div>
-                  <div className="panel__muted">
-                    Improve this before relying on external agent-to-agent execution contracts.
-                  </div>
-                </div>
-                <div className="control-list__row">
-                  <div className="control-list__title">Battery coverage</div>
-                  <div className="control-list__meta">{formatPercent(summary?.kpis.battery_health.coverage_score ?? null)}</div>
-                  <div className="panel__muted">
-                    Redundancy: {formatPercent(summary?.kpis.battery_health.redundancy_rate ?? null)}
-                  </div>
-                </div>
-                <div className="control-list__row">
-                  <div className="control-list__title">Observed lift</div>
-                  <div className="control-list__meta">
-                    Simulation {formatDecimal(summary?.kpis.simulation.avg_lift ?? null)} · Evidence {formatDecimal(summary?.kpis.evidence.avg_lift ?? null)}
-                  </div>
-                  <div className="panel__muted">
-                    Compare modeled improvement against evidence-backed lift before expanding autonomy.
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {signalGroups.map((group) => (
-              <section key={group.id} className="control-surface">
-                <div className="control-section__header">
-                  <div>
-                    <span className="control-section__eyebrow">Signals</span>
-                    <h3 className="control-section__title">{group.title}</h3>
-                    <div className="control-section__summary">{group.summary}</div>
-                  </div>
-                  <span
-                    className={`control-chip ${
-                      group.id === "decisions" ? "control-chip--attention" : ""
-                    }`}
-                  >
-                    {group.signals.length}
-                  </span>
-                </div>
-                {group.signals.length === 0 ? (
-                  <div className="panel__muted">{group.emptyLabel}</div>
-                ) : (
-                  <div className="control-list">
-                    {group.signals.map((signal) => (
-                      <button
-                        key={`${signal.run.id}-${signal.event.id}`}
-                        type="button"
-                        className="control-list__row"
-                        onClick={() => router.push(buildRunsHref({ runId: signal.run.id }))}
-                      >
-                        <div className="control-list__title">{signal.title}</div>
-                        <div className="control-list__meta">
-                          {signal.category} · {signal.run.status ?? "unknown"} ·{" "}
-                          {formatDateTime(signal.event.timestamp)}
-                        </div>
-                        <div className="panel__muted">{signal.summary}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
-            ))}
-          </section>
+          {!userId ? <p>Sign in to review insights.</p> : loading ? (
+            <p className="panel__muted" role="status">Checking results and run history…</p>
+          ) : error ? (
+            <p role="alert" className="panel__notice panel__notice--error">{error} Refresh to try again.</p>
+          ) : data && <InsightDetails data={data} onOpen={(href) => router.push(href)} />}
         </div>
       </main>
     </div>

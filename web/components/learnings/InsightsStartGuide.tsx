@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { SectionLinks } from "../layout/SectionLinks";
 
 export type InsightRecommendation = {
   title: string;
@@ -10,52 +11,32 @@ export type InsightRecommendation = {
 };
 
 type Props = {
-  recommendation: InsightRecommendation | null;
-  onOpenRecommendation: (href: string) => void;
-  onOpenRuns: () => void;
+  recommendations: InsightRecommendation[];
+  onOpen: (href: string) => void;
 };
 
-export function InsightsStartGuide({
-  recommendation,
-  onOpenRecommendation,
-  onOpenRuns,
-}: Props) {
-  const title = recommendation
-    ? `Start with ${recommendation.title.toLowerCase()}`
-    : "Start with supervised execution";
-  const summary =
-    recommendation?.summary ||
-    "Current signals look stable. Use Runs to keep supervised execution moving.";
-  const cta = recommendation?.cta || "Open runs";
-
+export function InsightsStartGuide({ recommendations, onOpen }: Props) {
+  const [first, ...others] = recommendations;
+  if (!first) return null;
+  const sections: [string, string][] = [
+    ["What changed", "changes"], ["Readiness", "readiness"], ["Run signals", "signals"],
+  ];
+  if (others.length) sections.push([`Other follow-ups (${others.length})`, "follow-ups"]);
   return (
-    <section className="control-surface control-grid__full agent-start-guide">
-      <div className="control-section__header">
-        <div>
-          <span className="control-section__eyebrow">Start here</span>
-          <h3 className="control-section__title">{title}</h3>
-          <div className="control-section__summary">
-            Insights keeps one recommended follow-up above the learning detail.
-          </div>
+    <section className="next-step" aria-label="Insight guidance">
+      <div className="next-step__content">
+        <div className="next-step__copy">
+          <div className="next-step__context">Next step</div>
+          <h3>{first.title}</h3>
+          <p>{first.summary}</p>
         </div>
-        <span className="control-chip control-chip--attention">Next</span>
+        <div className="next-step__actions">
+          <button type="button" className="button button--primary" onClick={() => onOpen(first.href)}>
+            {first.cta}
+          </button>
+        </div>
       </div>
-      <div className="panel__notice panel__notice--info">{summary}</div>
-      <div className="panel__actions">
-        <button
-          type="button"
-          className="button button--primary"
-          onClick={() => {
-            if (recommendation) {
-              onOpenRecommendation(recommendation.href);
-            } else {
-              onOpenRuns();
-            }
-          }}
-        >
-          {cta}
-        </button>
-      </div>
+      <SectionLinks label="Insight sections" sections={sections} />
     </section>
   );
 }

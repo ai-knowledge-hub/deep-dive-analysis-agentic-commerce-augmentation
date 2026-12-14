@@ -56,7 +56,7 @@ describe("LearningsPage", () => {
     getOverviewSummaryMock.mockResolvedValue({
       kpis: {
         validation: { accuracy: 0.82, unlock_ready: false },
-        protocol_readiness: { score: 0.64 },
+        protocol_readiness: { score: 64 },
         battery_health: { coverage_score: 0.71, redundancy_rate: 0.18 },
         simulation: { avg_lift: 0.24 },
         evidence: { avg_lift: 0.12 },
@@ -114,21 +114,21 @@ describe("LearningsPage", () => {
     await waitFor(() => expect(getOverviewSummaryMock).toHaveBeenCalled());
 
     expect(
-      await screen.findAllByText(/Variant sweep for premium landing page/i),
-    ).toHaveLength(2);
+      await screen.findByText(/Variant sweep for premium landing page/i),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Validation accuracy/i)).toBeInTheDocument();
     expect(screen.getByText(/82%/i)).toBeInTheDocument();
     expect(screen.getAllByText(/shipping clarity/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Start with close validation gaps/i)).toBeInTheDocument();
+    expect(screen.getByText(/Review validation gaps/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Decision signals/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Execution signals/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Execution signals/i)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Experiment run · policy sensitive checkout triggered a policy learning/i),
+      screen.getByText(/Experiment run · policy sensitive checkout/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Experiment exp-/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Recent policy signal on publish copy revision/i)).toBeInTheDocument();
     expect(screen.queryByText(/Recent policy signal on publish_copy_revision/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Review recent execution drift/i)).toBeInTheDocument();
+    expect(screen.getByText(/Review recent decisions/i)).toBeInTheDocument();
     expect(getAgentRunEventsMock).toHaveBeenCalledTimes(1);
     expect(getAgentRunEventsMock).toHaveBeenCalledWith(
       "run-1",
@@ -137,13 +137,63 @@ describe("LearningsPage", () => {
     );
   });
 
+  it.each([0, 69, 70, 100])("uses the API's 100-point readiness scale for %i", async (score) => {
+    getOverviewSummaryMock.mockResolvedValue({ kpis: {
+      validation: { verified_runs: 0, accuracy: 0, unlock_ready: false, required_runs: 10 },
+      protocol_readiness: { score }, battery_health: {}, simulation: {}, evidence: {},
+    } });
+    render(<LearningsPage />);
+    expect(await screen.findByText(`${score}/100`)).toBeInTheDocument();
+    expect(screen.queryAllByText("Improve protocol readiness")).toHaveLength(score < 70 ? 1 : 0);
+    expect(screen.getByText("No verified runs")).toBeInTheDocument();
+    expect(screen.getByText(/0 of 10 required runs verified/)).toBeInTheDocument();
+  });
+
   it("navigates from a follow-up action", async () => {
     const user = userEvent.setup();
     render(<LearningsPage />);
 
-    await screen.findAllByText(/Close validation gaps/i);
-    await user.click(screen.getAllByRole("button", { name: /Open validation/i })[0]);
-
+    await user.click(await screen.findByRole("button", { name: "Open validation" }));
     expect(pushMock).toHaveBeenCalledWith("/validation");
+  });
+
+  it("links the original experiment and run and keeps the first recommendation unique", async () => {
+    const user = userEvent.setup();
+    getOverviewChangesMock.mockResolvedValue({ latest_experiment: { id: "trail", name: "Trail shoes" } });
+    render(<LearningsPage />);
+    await user.click(await screen.findByRole("button", { name: "Trail shoes" }));
+    expect(pushMock).toHaveBeenCalledWith("/experiments?experiment_id=trail");
+    await user.click(screen.getByRole("button", { name: /policy sensitive checkout/i }));
+    expect(pushMock).toHaveBeenCalledWith("/runs?run_id=run-1");
+    expect(screen.getAllByText("Review validation gaps")).toHaveLength(1);
+    expect(screen.getByText("Simulated lift")).toBeInTheDocument();
+    expect(screen.getByText("Evidence-backed lift")).toBeInTheDocument();
+  });
+
+  it("does not infer validation gaps during loading or on a failed refresh", async () => {
+    const user = userEvent.setup();
+    render(<LearningsPage />);
+    expect(screen.getByRole("status")).toHaveTextContent(/Checking results/);
+    expect(screen.queryByRole("button", { name: "Open validation" })).not.toBeInTheDocument();
+    await screen.findByText("Review validation gaps");
+    getOverviewSummaryMock.mockRejectedValueOnce(new Error("Results unavailable"));
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Results unavailable");
+    expect(screen.queryByText("Review validation gaps")).not.toBeInTheDocument();
+    expect(screen.queryByText("82%")).not.toBeInTheDocument();
+  });
+
+  it("reports missing event history without calling the available evidence stable", async () => {
+    getOverviewSummaryMock.mockResolvedValue({ kpis: {
+      validation: {}, protocol_readiness: {}, battery_health: {}, simulation: {}, evidence: {},
+    } });
+    getOverviewChangesMock.mockResolvedValue({ top_gap_signals: [] });
+    getAgentRunEventsMock.mockRejectedValue(new Error("Event history unavailable"));
+    render(<LearningsPage />);
+    expect(await screen.findByText(/Event history unavailable for 1 run/)).toBeInTheDocument();
+    expect(screen.getByText(/Some information is unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText("Review validation gaps")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No signals found/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Other follow-ups/)).not.toBeInTheDocument();
   });
 });

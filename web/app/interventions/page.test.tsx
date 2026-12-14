@@ -66,6 +66,7 @@ vi.mock("../../lib/api", () => ({
 
 describe("InterventionsPage", () => {
   beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
     pushMock.mockReset();
     listAgentRunsMock.mockReset();
     getAgentRunMock.mockReset();
@@ -347,25 +348,25 @@ describe("InterventionsPage", () => {
     expect(
       (await screen.findAllByText(/Experiment exp-fail needs manual recovery/i))[0],
     ).toBeInTheDocument();
-    expect(screen.getByText(/Start with the top card/i)).toBeInTheDocument();
-    expect(screen.getByText(/decisions waiting/i)).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Queue sections" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approvals (1)" })).toBeInTheDocument();
     expect(screen.getAllByText(/Recovery/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Resume/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Start with approval/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review approval" })).toBeInTheDocument();
     expect(
-      screen.getByText(/approve publish copy revision/i),
+      screen.getByText(/Experiment exp-appr · publish copy revision/i),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/approve publish_copy_revision/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/publish_copy_revision/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Skill:/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Tool:/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/legacy/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/unmapped/i)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/the run can continue with/i),
+      screen.getByText(/Execution is a separate step/i),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/publish copy revision/i).length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/the run stays waiting and needs a safer next action/i),
+      screen.getByText(/The run will need a different next action/i),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Experiment exp-retr is ready to resume/i),
@@ -405,10 +406,10 @@ describe("InterventionsPage", () => {
       screen.getByText(/Experiment exp-acti is executing/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/the run stops before more work continues/i),
+      screen.getByText(/to hold the next step/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/the run ends and future work needs a new run/i),
+      screen.getByText(/end the run. Work already in progress may continue/i),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/variants ready/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/variants_ready/i)).not.toBeInTheDocument();
@@ -608,7 +609,7 @@ describe("InterventionsPage", () => {
     const user = userEvent.setup();
     render(<InterventionsPage />);
 
-    await screen.findByText(/approve publish copy revision/i);
+    await screen.findByText(/Experiment exp-appr · publish copy revision/i);
     await user.click(screen.getByRole("button", { name: "Approve" }));
 
     await waitFor(() => {
@@ -705,12 +706,13 @@ describe("InterventionsPage", () => {
     const user = userEvent.setup();
     render(<InterventionsPage />);
 
-    expect(await screen.findByText(/Run-scoped view/i)).toBeInTheDocument();
-    expect(screen.getByText(/for the selected run/i)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Approvals (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show all runs" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pauses/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/for run/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^run-2$/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Start with approval/i)).toBeInTheDocument();
-    expect(screen.getByText(/approve publish copy revision/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review approval" })).toBeInTheDocument();
+    expect(screen.getByText(/Experiment exp-appr · publish copy revision/i)).toBeInTheDocument();
     expect(
       screen.queryByText(/^Experiment exp-fail needs manual recovery$/i),
     ).not.toBeInTheDocument();
@@ -719,22 +721,72 @@ describe("InterventionsPage", () => {
     expect(pushMock).toHaveBeenCalledWith("/runs?run_id=run-2");
   });
 
-  it("lets the run-scoped start guide approve the selected action", async () => {
+  it("focuses the exact highest-priority approval without deciding or controlling the run", async () => {
     searchParamsValue = "run_id=run-2";
+    getAgentRunMock.mockImplementation(async (id) => ({
+      run: { id },
+      actions: id === "run-2" ? [
+        { id: "other", status: "proposed", capability_name: "run_variant" },
+        { id: "target", status: "proposed", capability_name: "publish_copy_revision" },
+      ] : [],
+    }));
     const user = userEvent.setup();
     render(<InterventionsPage />);
+    await user.click(await screen.findByRole("button", { name: "Review approval" }));
+    expect(screen.getByRole("article", { name: /publish copy revision/i })).toHaveFocus();
+    expect(decideAgentActionMock).not.toHaveBeenCalled();
+    expect(controlAgentRunMock).not.toHaveBeenCalled();
+    expect(issueAgentRunCommandMock).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
 
-    await screen.findByText(/Start with approval/i);
-    await user.click(
-      screen.getByRole("button", { name: /Approve selected action/i }),
-    );
+  it.each([
+    ["run-1", "Review escalation", /manual recovery/i],
+    ["run-3", "Review run controls", /ready to resume/i],
+    ["run-4", "Review pause options", /is executing/i],
+  ] as const)("reviews %s without executing work", async (id, label, title) => {
+    searchParamsValue = `run_id=${id}`;
+    getAgentRunEventsMock.mockResolvedValue({ events: [] });
+    const user = userEvent.setup();
+    render(<InterventionsPage />);
+    await user.click(await screen.findByRole("button", { name: label }));
+    expect(screen.getByRole("article", { name: title })).toHaveFocus();
+    expect(controlAgentRunMock).not.toHaveBeenCalled();
+    expect(issueAgentRunCommandMock).not.toHaveBeenCalled();
+    expect(preflightAgentRunCommandMock).not.toHaveBeenCalled();
+  });
 
-    await waitFor(() => {
-      expect(decideAgentActionMock).toHaveBeenCalledWith(
-        "act-approve",
-        { decision: "approve" },
-        "user-a",
-      );
-    });
+  it("reviews a recovery command without starting a proposal", async () => {
+    searchParamsValue = "run_id=run-3";
+    getAgentRunMock.mockImplementation(async (id) => ({ run: { id }, actions: [] }));
+    const user = userEvent.setup();
+    render(<InterventionsPage />);
+    await user.click(await screen.findByRole("button", { name: "Review command" }));
+    expect(screen.getByRole("article", { name: /has a retry proposal/i })).toHaveFocus();
+    expect(issueAgentRunCommandMock).not.toHaveBeenCalled();
+    expect(preflightAgentRunCommandMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unavailable command history distinct from an empty queue", async () => {
+    listAgentRunsMock.mockResolvedValue({ runs: [{ id: "completed", status: "completed" }] });
+    listOperatorConversationCommandsMock.mockRejectedValueOnce(new Error("unavailable"));
+    const user = userEvent.setup();
+    render(<InterventionsPage />);
+    expect(await screen.findByText("Queue partially available")).toBeInTheDocument();
+    expect(screen.queryByText("No decisions waiting")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("No decisions waiting")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Queue sections" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer stale decisions after a failed refresh", async () => {
+    const user = userEvent.setup();
+    render(<InterventionsPage />);
+    await screen.findByRole("button", { name: "Review approval" });
+    listAgentRunsMock.mockRejectedValueOnce(new Error("Queue unavailable"));
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Queue unavailable");
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByText("No decisions waiting")).not.toBeInTheDocument();
   });
 });
