@@ -12,6 +12,11 @@ original chronology. Current delivery authority is the
 [modernisation plan](../platform-modernisation-plan-v2.md); deployment and budget
 procedures live in [deployment](../deployment.md#approval-and-governed-effect-migrations).
 
+The [13 December saved-run review](2026-12-13-saved-run-acceptance.md) records
+subsequent completion, preserved charges and merged-main browser evidence. Its
+completed run should be inspected without repeating paid work. This earlier
+record remains historical; the later review also leaves Phase 2 acceptance open.
+
 ## Live evidence and protected run history
 
 The October pilot used a production-built local workspace, mock authentication,

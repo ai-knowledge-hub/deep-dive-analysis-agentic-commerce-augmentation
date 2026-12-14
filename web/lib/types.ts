@@ -1,3 +1,6 @@
+import type { ValidationSummary } from "./validationTypes";
+export type { ValidationSummary } from "./validationTypes";
+
 export type GoalClarificationState = {
   query: string;
   turns: { speaker: string; content: string }[];
@@ -864,22 +867,7 @@ export type ExperimentValidation = {
   created_at?: string | null;
 };
 
-export type ValidationSummary = {
-  total_logged: number;
-  observed_signals_logged?: number;
-  verified_runs: number;
-  observed_runs_verified?: number;
-  correct_runs: number;
-  observed_correct_runs?: number;
-  accuracy: number;
-  observed_accuracy?: number;
-  unlock_ready: boolean;
-  observed_unlock_ready?: boolean;
-  progress: number;
-  observed_progress?: number;
-  accuracy_target: number;
-  target_accuracy?: number;
-};
+
 
 export type ExperimentValidationResponse = {
   validation: ExperimentValidation;

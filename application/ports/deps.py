@@ -261,6 +261,10 @@ class AnalyticsEventsStore(Protocol):
 
 
 class ValidationJobsStore(Protocol):
+    def count_completed_synthetic_jobs(
+        self, *, client_id: str, experiment_id: str
+    ) -> int: ...
+
     def create_job(self, **kwargs: Any) -> dict: ...
 
     def update_job_status(self, **kwargs: Any) -> dict | None: ...
