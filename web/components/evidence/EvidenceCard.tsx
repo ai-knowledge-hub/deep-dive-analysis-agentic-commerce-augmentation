@@ -14,7 +14,7 @@ interface EvidenceProduct {
   source: string;
   url?: string | null;
   price?: number | null;
-  confidence: number;
+  confidence?: number | null;
   metadata?: Record<string, unknown>;
 }
 
@@ -45,17 +45,8 @@ export function EvidenceCard({
     return "var(--text-secondary)"; // neutral - low
   };
 
-  const getScoreLabel = (score: number): string => {
-    if (score >= 0.7) return "High";
-    if (score >= 0.5) return "Medium";
-    return "Low";
-  };
-
-  const displayScore = alignmentScore ?? product.confidence ?? 0;
-  const scoreColor = getScoreColor(displayScore);
-  const scoreLabel = getScoreLabel(displayScore);
-  const badgeLabel = alignmentScore !== null ? "ALIGN" : scoreLabel;
-  const scorePercentage = Math.round(displayScore * 100);
+  const displayScore = alignmentScore ?? product.confidence;
+  const scoreColor = displayScore == null ? "var(--text-muted)" : getScoreColor(displayScore);
 
   return (
     <div className="evidence-card">
@@ -68,15 +59,14 @@ export function EvidenceCard({
         </div>
         <div
           className="evidence-card__confidence"
-          style={{ borderColor: scoreColor }}
         >
           <span
             className="confidence-value"
             style={{ color: scoreColor }}
           >
-            {scorePercentage}%
+            {displayScore == null ? "—" : Math.round(displayScore * 100) + "%"}
           </span>
-          <span className="confidence-label">{badgeLabel}</span>
+          <span className="confidence-label">{alignmentScore !== null ? "Alignment" : "Confidence"}</span>
         </div>
       </div>
 
@@ -104,7 +94,7 @@ export function EvidenceCard({
         <div className="evidence-metadata">
           {whySummary && (
             <div className="metadata-row metadata-row--stacked">
-              <span className="metadata-label">Why they win</span>
+              <span className="metadata-label">Reasoning</span>
               <span className="metadata-value">{whySummary}</span>
             </div>
           )}
@@ -120,19 +110,11 @@ export function EvidenceCard({
               </div>
             </div>
           )}
-          {alignmentScore !== null && (
-            <div className="metadata-row">
-              <span className="metadata-label">Alignment:</span>
-              <span className="metadata-value">
-                {Math.round(alignmentScore * 100)}%
-              </span>
-            </div>
-          )}
           <div className="metadata-row">
             <span className="metadata-label">Source:</span>
             <span className="metadata-value">{product.source}</span>
           </div>
-          {product.price && (
+          {product.price != null && (
             <div className="metadata-row">
               <span className="metadata-label">Price:</span>
               <span className="metadata-value">
@@ -161,16 +143,9 @@ export function EvidenceCard({
           border: 1px solid rgba(var(--ink-rgb), 0.1);
           border-radius: 8px;
           padding: 1.1rem;
-          transition: all 0.2s;
-          max-height: 320px;
+          min-width: 0;
           display: flex;
           flex-direction: column;
-        }
-
-        .evidence-card:hover {
-          background: rgba(var(--ink-rgb), 0.05);
-          border-color: rgba(var(--ink-rgb), 0.3);
-          transform: translateY(-2px);
         }
 
         .evidence-card__header {
@@ -194,7 +169,7 @@ export function EvidenceCard({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 28px;
+          flex: 0 0 28px;
           height: 28px;
           background: rgba(var(--ink-rgb), 0.08);
           border: 1px solid rgba(var(--ink-rgb), 0.2);
@@ -217,10 +192,6 @@ export function EvidenceCard({
           display: flex;
           flex-direction: column;
           align-items: flex-end;
-          padding: 0.4rem 0.8rem;
-          border: 1.5px solid;
-          border-radius: 8px;
-          background: rgba(0, 0, 0, 0.2);
           min-width: 72px;
           text-transform: uppercase;
         }
@@ -243,8 +214,7 @@ export function EvidenceCard({
           display: flex;
           flex-direction: column;
           gap: 1rem;
-          overflow-y: auto;
-          padding-right: 0.25rem;
+          min-width: 0;
         }
 
         .evidence-section {

@@ -69,13 +69,13 @@ describe("EvidencePanel", () => {
       />,
     );
 
-    expect(screen.getByText(/Outcome summary/i)).toBeInTheDocument();
+    expect(screen.getByText(/ranked #1 of 1/i)).toBeInTheDocument();
     expect(screen.getByText(/Evidence source: connected chat/i)).toBeInTheDocument();
     expect(screen.queryByText(/Source session/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/session-12345678/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Outcome snapshot/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Step 2 .* Explanation/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Explanation" }));
 
     expect(screen.getByText(/Your copy summary/i)).toBeInTheDocument();
     expect(screen.getByText(/Alignment score distribution/i)).toBeInTheDocument();
@@ -106,5 +106,27 @@ describe("EvidencePanel", () => {
 
     expect(onOpenChat).toHaveBeenCalledTimes(1);
     expect(onOpenSimulation).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an unscored match from a measured zero and an unknown target", () => {
+    const analysis = {
+      goals: [], profiles: [],
+      evidence_products: [
+        { id: "a", name: "Unscored", description: "First", source: "chat" },
+        { id: "b", name: "Zero", description: "Second", source: "chat" },
+      ],
+      alignment_scores: [{ product_id: "b", score: 0 }],
+    };
+    const { rerender } = render(<EvidencePanel analysis={analysis} targetProductId="a" />);
+    expect(screen.getByText(/Unscored appeared without an alignment score/)).toBeVisible();
+    expect(screen.queryByText(/#0|50%/)).toBeNull();
+    expect(screen.getAllByText(/^#\d+$/)).toHaveLength(1);
+    rerender(<EvidencePanel analysis={analysis} targetProductId="b" />);
+    expect(screen.getByText(/Zero ranked #1/)).toBeVisible();
+    expect(screen.getByText("0% alignment")).toBeVisible();
+    rerender(<EvidencePanel analysis={analysis} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next actions" }));
+    expect(screen.getByText("No product selected")).toBeVisible();
+    expect(screen.queryByText(/Done|Not discovered/i)).toBeNull();
   });
 });

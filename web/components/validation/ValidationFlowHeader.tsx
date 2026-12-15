@@ -1,125 +1,62 @@
 import React from "react";
+import { LabGuide } from "../layout/LabGuide";
+import { focusSection } from "../layout/SectionLinks";
 
-type ValidationStep = {
-  id: number;
-  label: string;
-  done: boolean;
+type Props = {
+  item: string;
+  providerError: boolean;
+  providerHandoff: boolean;
+  manualEntry: boolean;
+  hasResult: boolean;
+  onOpenSettings: () => void;
 };
 
-type ValidationNextAction = {
-  label: string;
-  helper: string;
-};
+function guidance({ item, providerError, providerHandoff, manualEntry, hasResult, onOpenSettings }: Props) {
+  if (hasResult) return {
+    title: "Review the synthetic result",
+    helper: "Check the score and rationale, then compare them with observations from real queries.",
+    label: "View result",
+    onReview: () => focusSection("validation-result"),
+  };
+  if (manualEntry) return {
+    title: "Add the provider’s result",
+    helper: "Review the instructions and paste the result before submitting it.",
+    label: "Open result form",
+    onReview: () => {
+      focusSection("validation-manual");
+      document.getElementById("provider-result")?.focus();
+    },
+  };
+  if (providerHandoff) return {
+    title: "Check the provider run",
+    helper: "Review setup and return status before opening the provider workspace.",
+    label: "View provider status",
+    onReview: () => focusSection("validation-handoff"),
+  };
+  if (providerError) return {
+    title: "Provider settings unavailable",
+    helper: "Check the provider configuration in Admin before running a synthetic test.",
+    label: "Open Admin",
+    onReview: onOpenSettings,
+  };
+  return {
+    title: item ? "Check the test settings" : "Choose what to validate",
+    helper: item
+      ? `Check the provider and mode for ${item}. In-app validation runs as soon as you create the job.`
+      : "Select an experiment, simulation, query battery or copy revision to test.",
+    label: item ? "Review settings" : "Select a validation item",
+    onReview: () => focusSection("validation-item"),
+  };
+}
 
-type ValidationFlowHeaderProps = {
-  currentStep: number;
-  steps: ValidationStep[];
-  nextAction: ValidationNextAction;
-  winnerLabel: string;
-  scoreText: string;
-  evidenceText: string;
-  observedLogged: number;
-  observedVerified: number;
-  observedAccuracyText: string;
-  observedUnlockReady: boolean;
-  hasSyntheticResult: boolean;
-  onRunNextAction: () => void;
-  onOpenExperiments: () => void;
-};
-
-export function ValidationFlowHeader({
-  currentStep,
-  steps,
-  nextAction,
-  winnerLabel,
-  scoreText,
-  evidenceText,
-  observedLogged,
-  observedVerified,
-  observedAccuracyText,
-  observedUnlockReady,
-  hasSyntheticResult,
-  onRunNextAction,
-  onOpenExperiments,
-}: ValidationFlowHeaderProps) {
-  return (
-    <section className="panel__card panel__card--primary">
-      <div className="flow-rail">
-        <div className="flow-rail__header">
-          <h4>Validation Flow</h4>
-          <span className="panel__muted">Current step: {currentStep} / 5</span>
-        </div>
-        <div className="flow-rail__steps">
-          {steps.map((step) => (
-            <div
-              key={step.id}
-              className={`flow-rail__step ${
-                step.done ? "is-done" : step.id === currentStep ? "is-current" : ""
-              }`}
-            >
-              <span className="flow-rail__index">{step.id}</span>
-              <span className="flow-rail__label">{step.label}</span>
-              <span className="flow-rail__status">
-                {step.done ? "Done" : step.id === currentStep ? "Current" : "Pending"}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="panel__separator" />
-      <section className="panel__notice panel__notice--info flow-next-action">
-        <strong>Next recommended action:</strong> {nextAction.label}
-        <p className="panel__muted">{nextAction.helper}</p>
-        <div className="panel__actions panel__actions--priority">
-          <button
-            type="button"
-            className="panel__action panel__action--prominent"
-            onClick={onRunNextAction}
-          >
-            {nextAction.label}
-          </button>
-          <button
-            type="button"
-            className="panel__action panel__action--ghost"
-            onClick={onOpenExperiments}
-          >
-            Open Experiments
-          </button>
-        </div>
-      </section>
-      <div className="panel__separator" />
-      <section className="panel__notice panel__notice--info outcome-snapshot">
-        <div className="panel__meta">
-          <strong>Validation outcome summary</strong>
-          <span className="panel__badge panel__badge--secondary">Unified view</span>
-        </div>
-        <div className="outcome-snapshot__grid">
-          <div className="outcome-snapshot__item">
-            <span className="outcome-snapshot__label">Synthetic winner</span>
-            <span className="outcome-snapshot__value">{winnerLabel}</span>
-            <span className="panel__muted">
-              Score: {scoreText} · Evidence: {evidenceText}
-            </span>
-          </div>
-          <div className="outcome-snapshot__item">
-            <span className="outcome-snapshot__label">Observed signals</span>
-            <span className="outcome-snapshot__value">
-              {observedLogged} logged · {observedVerified} verified
-            </span>
-            <span className="panel__muted">Accuracy: {observedAccuracyText}</span>
-          </div>
-          <div className="outcome-snapshot__item">
-            <span className="outcome-snapshot__label">Readiness</span>
-            <span className="outcome-snapshot__value">
-              {observedUnlockReady ? "Ready for next variant" : "Needs more validation"}
-            </span>
-            <span className="panel__muted">
-              Synthetic: {hasSyntheticResult ? "available" : "pending"} · Observed:{" "}
-              {observedLogged > 0 ? "available" : "pending"}
-            </span>
-          </div>
-        </div>
-      </section>
-    </section>
-  );
+export function ValidationFlowHeader(props: Props) {
+  const sections: [string, string][] = [
+    ["Synthetic test", "validation-synthetic"],
+    ["Observations", "validation-observed"],
+    ["Compare variants", "validation-comparison"],
+    ["Providers", "validation-defaults"],
+  ];
+  if (props.manualEntry) sections.push(["Manual result", "validation-manual"]);
+  if (props.hasResult) sections.push(["Result", "validation-result"]);
+  return <LabGuide name="Validation" {...guidance(props)} sections={sections} />;
 }

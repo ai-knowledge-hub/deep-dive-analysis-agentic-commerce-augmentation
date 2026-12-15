@@ -5,7 +5,6 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -117,15 +116,6 @@ function formatCopyRevisionOption(revision: CopyRevision): string {
   return `${source} revision · ${status}${updated ? ` · updated ${updated}` : ""}`;
 }
 
-type ValidationNextAction =
-  | "configure_provider"
-  | "select_synthetic_item"
-  | "create_synthetic"
-  | "complete_provider_run"
-  | "submit_external_result"
-  | "log_observed"
-  | "open_experiments";
-
 const DEFAULT_MODELS: Record<ProviderType, string> = {
   openai: "gpt-5.2-2025-12-11",
   gemini: "gemini-3-flash-preview",
@@ -210,7 +200,8 @@ function ValidationPageContent() {
   const [externalRaw, setExternalRaw] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setSubmitting] = useState(false);
+  const [pending, setPending] = useState<"job" | "provider" | "external" | "observation" | null>(null);
+  const isSubmitting = pending !== null;
   const [manualExperimentId, setManualExperimentId] = useState<string>("");
   const [manualVariants, setManualVariants] = useState<ExperimentVariant[]>([]);
   const [manualMetrics, setManualMetrics] = useState<ExperimentMetric[]>([]);
@@ -223,9 +214,6 @@ function ValidationPageContent() {
   const [providerLaunchInfo, setProviderLaunchInfo] =
     useState<ProviderRunLaunchInfo | null>(null);
   const [queryPrefillApplied, setQueryPrefillApplied] = useState(false);
-  const syntheticSectionRef = useRef<HTMLElement | null>(null);
-  const observedSectionRef = useRef<HTMLElement | null>(null);
-  const externalResultSectionRef = useRef<HTMLElement | null>(null);
   const experimentIdParam = searchParams.get("experiment_id")?.trim() || "";
   const runIdParam = searchParams.get("run_id")?.trim() || "";
 
@@ -311,15 +299,18 @@ function ValidationPageContent() {
   }, [experimentIdParam, experiments, queryPrefillApplied]);
 
   useEffect(() => {
-    if (!manualExperimentId || !userId) {
-      setManualVariants([]);
-      setManualMetrics([]);
-      setManualSummary(null);
-      setManualBrandSummary(null);
-      return;
-    }
+    let active = true;
+    setManualSummary(null);
+    setManualError(null);
+    setManualStatus(null);
+    setManualBrandSummary(null);
+    setManualVariants([]);
+    setManualMetrics([]);
+    setManualForm((prev) => ({ ...prev, variantId: "", observedWinnerVariantId: "" }));
+    if (!manualExperimentId || !userId) return;
     const selectedExperiment = experiments.find((exp) => exp.id === manualExperimentId);
     void listExperimentVariants(manualExperimentId, userId).then((response) => {
+      if (!active) return;
       const variants = response.variants ?? [];
       setManualVariants(variants);
       setManualForm((prev) => ({
@@ -328,18 +319,18 @@ function ValidationPageContent() {
       }));
     });
     void listExperimentMetrics(manualExperimentId, userId).then((response) => {
-      setManualMetrics(response.metrics ?? []);
+      if (active) setManualMetrics(response.metrics ?? []);
     });
-    void getExperimentValidationSummary(manualExperimentId, userId).then((response) =>
-      setManualSummary(response.summary),
+    void getExperimentValidationSummary(manualExperimentId, userId).then(
+      (response) => { if (active) setManualSummary(response.summary); },
+      () => { if (active) setManualSummary(null); },
     );
     if (selectedExperiment?.brand_id) {
       void getBrandPredictionAccuracy(selectedExperiment.brand_id, userId).then(
-        (response) => setManualBrandSummary(response.summary),
+        (response) => { if (active) setManualBrandSummary(response.summary); },
       );
-    } else {
-      setManualBrandSummary(null);
     }
+    return () => { active = false; };
   }, [experiments, manualExperimentId, userId]);
 
   const manualMetricsByVariant = useMemo(() => {
@@ -374,13 +365,6 @@ function ValidationPageContent() {
     "accuracy",
   );
   const observedAccuracy = typeof observedAccuracyRaw === "number" ? observedAccuracyRaw : null;
-  const observedProgress = Number(
-    observedSummaryValue(
-      manualSummary,
-      "observed_progress",
-      "progress",
-    ) ?? 0,
-  );
   const observedBrandAccuracyRaw = observedSummaryValue(
     manualBrandSummary,
     "observed_accuracy",
@@ -402,90 +386,6 @@ function ValidationPageContent() {
   );
   const observedUnlockReady =
     typeof observedUnlockReadyRaw === "boolean" ? observedUnlockReadyRaw : false;
-
-  const validationFlowSteps = useMemo(() => {
-    const providerReady = !llmConfigError;
-    const syntheticReady = Boolean(result);
-    const observedReady = observedLogged > 0;
-    const comparisonReady = Boolean(manualExperimentId && manualVariants.length > 0);
-    const decisionReady = syntheticReady && (observedReady || observedVerified > 0);
-    return [
-      { id: 1, label: "Configure provider defaults", done: providerReady },
-      { id: 2, label: "Run synthetic validation", done: syntheticReady },
-      { id: 3, label: "Log observed reality", done: observedReady },
-      { id: 4, label: "Compare variant outcomes", done: comparisonReady },
-      { id: 5, label: "Decide next experiment step", done: decisionReady },
-    ];
-  }, [
-    llmConfigError,
-    manualExperimentId,
-    manualVariants.length,
-    observedLogged,
-    observedVerified,
-    result,
-  ]);
-
-  const validationCurrentStep = useMemo(
-    () => validationFlowSteps.find((step) => !step.done)?.id ?? 5,
-    [validationFlowSteps],
-  );
-
-  const validationNextAction = useMemo(() => {
-    if (llmConfigError) {
-      return {
-        action: "configure_provider" as ValidationNextAction,
-        label: "Configure provider keys",
-        helper:
-          "Validation cannot run without a configured provider. Set API keys in Admin first.",
-      };
-    }
-    if (!selectedEntityId) {
-      return {
-        action: "select_synthetic_item" as ValidationNextAction,
-        label: "Select a validation item",
-        helper:
-          "Pick experiment, simulation, battery, or copy revision in Step 2 before creating a validation job.",
-      };
-    }
-    if (!job && !result) {
-      return {
-        action: "create_synthetic" as ValidationNextAction,
-        label: "Create synthetic validation",
-        helper:
-          "Run in-app judge validation to get a fast winner/score signal for this item.",
-      };
-    }
-    if (isProviderIntegrationMode(mode) && job && !result) {
-      return {
-        action: "complete_provider_run" as ValidationNextAction,
-        label: "Complete provider run",
-        helper:
-          "Finish validation in the provider UI. The result will be saved when it returns.",
-      };
-    }
-    if (isManualFallbackMode(mode) && job && !result) {
-      return {
-        action: "submit_external_result" as ValidationNextAction,
-        label: "Submit external result",
-        helper:
-          "Paste the provider result so this validation can be saved and tracked.",
-      };
-    }
-    if (observedLogged === 0) {
-      return {
-        action: "log_observed" as ValidationNextAction,
-        label: "Log observed reality signal",
-        helper:
-          "Add at least one real platform observation to ground synthetic validation with live evidence.",
-      };
-    }
-    return {
-      action: "open_experiments" as ValidationNextAction,
-      label: "Return to Experiments (Step 8)",
-      helper:
-        "Use combined synthetic + observed validation evidence to generate the next variant.",
-    };
-  }, [job, llmConfigError, mode, observedLogged, result, selectedEntityId]);
 
   useEffect(() => {
     void getLlmConfig(userId ?? undefined)
@@ -724,9 +624,50 @@ function ValidationPageContent() {
     };
   }, [batteries, entityType, experiments, selectedEntityId, userId]);
 
+  const launchProvider = useCallback(async (created: ValidationJob) => {
+    if (!userId) return;
+    setStatus("Starting provider run...");
+    const providerRun = await startValidationProviderRun(
+      created.id,
+      {},
+      userId,
+    );
+    setJob(providerRun.job ?? created);
+    setProviderLaunchInfo({
+      launch_url: providerRun.launch_url ?? null,
+      setup_url: providerRun.setup_url ?? null,
+      setup_required: providerRun.setup_required ?? null,
+      instructions: providerRun.instructions ?? null,
+      provider_run_id: providerRun.provider_run_id ?? null,
+    });
+    if (providerRun.launch_url) {
+      window.open(providerRun.launch_url, "_blank", "noopener,noreferrer");
+      setStatus(
+        providerRun.instructions ||
+          "Provider run launched. Complete it in the provider UI so the result can be saved.",
+      );
+    } else {
+      setStatus("Provider run initialized. Waiting for the result.");
+    }
+  }, [userId]);
+
+  async function retryProvider() {
+    if (!job || isSubmitting) return;
+    setPending("provider");
+    setError(null);
+    try {
+      await launchProvider(job);
+    } catch (err) {
+      setStatus(null);
+      setError(err instanceof Error ? err.message : "Unable to start the provider run.");
+    } finally {
+      setPending(null);
+    }
+  }
+
   const handleCreateJob = useCallback(async () => {
     if (!userId || !selectedEntityId) return;
-    setSubmitting(true);
+    setPending("job");
     setError(null);
     setStatus("Preparing validation request...");
     try {
@@ -746,6 +687,7 @@ function ValidationPageContent() {
         },
         userId,
       );
+      resetValidation();
       setJob(response.job);
       setResult(response.result ?? null);
       if (isInAppByokMode(mode)) {
@@ -756,39 +698,17 @@ function ValidationPageContent() {
         setResult(runResponse.result ?? null);
         setStatus("Validation complete.");
       } else if (isProviderIntegrationMode(mode)) {
-        setStatus("Starting provider run...");
-        const providerRun = await startValidationProviderRun(
-          response.job.id,
-          {},
-          userId,
-        );
-        setJob(providerRun.job ?? response.job);
-        setProviderLaunchInfo({
-          launch_url: providerRun.launch_url ?? null,
-          setup_url: providerRun.setup_url ?? null,
-          setup_required: providerRun.setup_required ?? null,
-          instructions: providerRun.instructions ?? null,
-          provider_run_id: providerRun.provider_run_id ?? null,
-        });
-        if (providerRun.launch_url) {
-          window.open(providerRun.launch_url, "_blank", "noopener,noreferrer");
-          setStatus(
-            providerRun.instructions ||
-              "Provider run launched. Complete it in the provider UI so the result can be saved.",
-          );
-        } else {
-          setStatus("Provider run initialized. Waiting for the result.");
-        }
+        await launchProvider(response.job);
       } else {
         setStatus("Awaiting validation completion.");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to validate.");
     } finally {
-      setSubmitting(false);
+      setPending(null);
       window.setTimeout(() => setStatus(null), 4000);
     }
-  }, [buildPayload, entityType, mode, model, provider, selectedEntityId, userId]);
+  }, [buildPayload, entityType, launchProvider, mode, model, provider, selectedEntityId, userId]);
 
   useEffect(() => {
     if (mode === "provider_openai_mcp" && provider !== "openai") {
@@ -810,7 +730,7 @@ function ValidationPageContent() {
 
   const handleSubmitExternal = useCallback(async () => {
     if (!userId || !job) return;
-    setSubmitting(true);
+    setPending("external");
     setError(null);
     try {
       const parsed = JSON.parse(externalJson || "{}");
@@ -838,7 +758,7 @@ function ValidationPageContent() {
             : "Invalid provider result format.",
       );
     } finally {
-      setSubmitting(false);
+      setPending(null);
       window.setTimeout(() => setStatus(null), 4000);
     }
   }, [externalJson, externalRaw, job, model, provider, userId]);
@@ -856,7 +776,7 @@ function ValidationPageContent() {
     if (!manualExperimentId || !userId) return;
     setManualStatus(null);
     setManualError(null);
-    setSubmitting(true);
+    setPending("observation");
     try {
       const observedProducts = manualForm.observedProducts
         .split(",")
@@ -886,7 +806,7 @@ function ValidationPageContent() {
         );
         setManualBrandSummary(brandResponse.summary);
       }
-      setManualStatus("Observed reality signal logged.");
+      setManualStatus("Observation saved.");
       setManualForm((prev) => ({
         ...prev,
         queryText: "",
@@ -897,112 +817,23 @@ function ValidationPageContent() {
       }));
     } catch (err) {
       setManualError(
-        err instanceof Error ? err.message : "Unable to log observed reality signal.",
+        err instanceof Error ? err.message : "Unable to save observation.",
       );
     } finally {
-      setSubmitting(false);
+      setPending(null);
       window.setTimeout(() => setManualStatus(null), 4000);
     }
   }, [experiments, manualExperimentId, manualForm, userId]);
 
-  const guideToSection = useCallback(
-    (
-      section: React.RefObject<HTMLElement | null>,
-      controlSelector?: string,
-    ) => {
-      section.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-      if (!controlSelector) return;
-      section.current?.querySelector<HTMLElement>(controlSelector)?.focus({
-        preventScroll: true,
-      });
-    },
-    [],
-  );
-
-  const handleRunValidationNextAction = useCallback(() => {
-    switch (validationNextAction.action) {
-      case "configure_provider":
-        router.push("/admin");
-        return;
-      case "select_synthetic_item":
-        guideToSection(syntheticSectionRef, '[name="validation-entity-id"]');
-        setStatus("Select an item in Step 2 to create a synthetic validation job.");
-        window.setTimeout(() => setStatus(null), 3000);
-        return;
-      case "create_synthetic":
-        guideToSection(syntheticSectionRef);
-        void handleCreateJob();
-        return;
-      case "submit_external_result":
-        if (!externalJson.trim()) {
-          externalResultSectionRef.current
-            ?.querySelector<HTMLDetailsElement>("details")
-            ?.setAttribute("open", "");
-          guideToSection(externalResultSectionRef, '[name="validation-external-result"]');
-          setStatus("Add the provider result in Step 2 before submitting external results.");
-          window.setTimeout(() => setStatus(null), 3000);
-          return;
-        }
-        void handleSubmitExternal();
-        return;
-      case "complete_provider_run":
-        guideToSection(syntheticSectionRef);
-        if (job?.id) {
-          void (async () => {
-            try {
-              const providerRun = await startValidationProviderRun(job.id, {}, userId);
-              setProviderLaunchInfo({
-                launch_url: providerRun.launch_url ?? null,
-                setup_url: providerRun.setup_url ?? null,
-                setup_required: providerRun.setup_required ?? null,
-                instructions: providerRun.instructions ?? null,
-                provider_run_id: providerRun.provider_run_id ?? null,
-              });
-              if (providerRun.launch_url) {
-                window.open(providerRun.launch_url, "_blank", "noopener,noreferrer");
-                setStatus(
-                  providerRun.instructions ||
-                    "Provider run opened. Complete it to return scored validation.",
-                );
-              } else {
-                setStatus("Provider run is waiting for the result.");
-              }
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Unable to start provider run.");
-            } finally {
-              window.setTimeout(() => setStatus(null), 4000);
-            }
-          })();
-        }
-        return;
-      case "log_observed":
-        guideToSection(observedSectionRef, '[name="validation-observed-experiment"]');
-        if (!manualExperimentId) {
-          setManualError("Select an experiment before logging observed reality.");
-          window.setTimeout(() => setManualError(null), 3000);
-          return;
-        }
-        void handleLogObservedValidation();
-        return;
-      case "open_experiments":
-        router.push(experimentsHref);
-        return;
-      default:
-        return;
-    }
-  }, [
-    externalJson,
-    handleCreateJob,
-    handleLogObservedValidation,
-    handleSubmitExternal,
-    guideToSection,
-    job?.id,
-    manualExperimentId,
-    router,
-    userId,
-    validationNextAction.action,
-    experimentsHref,
-  ]);
+  function resetValidation() {
+    setJob(null);
+    setResult(null);
+    setProviderLaunchInfo(null);
+    setExternalJson("");
+    setExternalRaw("");
+    setError(null);
+    setStatus(null);
+  }
 
   return (
     <div className="app">
@@ -1040,56 +871,30 @@ function ValidationPageContent() {
         onRequestDelete={() => {}}
       />
       <main className="main main--detail">
-        <div className="detail detail--validation">
+        <div className="detail detail--validation lab-page">
           <DetailHeader
             title="Validation"
-            subtitle="Run in-app validation or add provider results."
+            subtitle="Compare a synthetic test with what people see on real platforms."
+            actions={runIdParam ? (
+              <button type="button" className="button button--ghost"
+                onClick={() => router.push(experimentsHref)}>Open experiments</button>
+            ) : undefined}
             onMenu={() => setSidebarOpen(true)}
             onBack={() => router.push(validationBackHref)}
             backLabel={runIdParam ? "Back to selected run" : "Back to experiments"}
           />
-          {runIdParam ? (
-            <section className="panel__notice panel__notice--info">
-              <strong>Run context preserved:</strong> this validation view was opened from the
-              selected run.
-              <div className="panel__actions">
-                <button
-                  type="button"
-                  className="panel__action panel__action--ghost"
-                  onClick={() => router.push(validationBackHref)}
-                >
-                  Return to run
-                </button>
-                <button
-                  type="button"
-                  className="panel__action panel__action--ghost"
-                  onClick={() => router.push(experimentsHref)}
-                >
-                  Open experiments
-                </button>
-              </div>
-            </section>
-          ) : null}
           <ValidationFlowHeader
-            currentStep={validationCurrentStep}
-            steps={validationFlowSteps}
-            nextAction={validationNextAction}
-            winnerLabel={winnerContext?.winnerLabel ?? result?.winner_id ?? "No result yet"}
-            scoreText={renderMetricValue(result?.score)}
-            evidenceText={renderMetricValue(result?.evidence_strength)}
-            observedLogged={observedLogged}
-            observedVerified={observedVerified}
-            observedAccuracyText={
-              observedAccuracy !== null ? `${Math.round(observedAccuracy * 100)}%` : "—"
-            }
-            observedUnlockReady={observedUnlockReady}
-            hasSyntheticResult={Boolean(result)}
-            onRunNextAction={handleRunValidationNextAction}
-            onOpenExperiments={() => router.push(experimentsHref)}
+            item={entityOptions.find((option) => option.id === selectedEntityId)?.label ?? ""}
+            providerError={Boolean(llmConfigError)}
+            manualEntry={Boolean(isManualFallbackMode(job?.mode) && job?.external_instructions)}
+            providerHandoff={Boolean(job && isProviderIntegrationMode(mode))}
+            hasResult={Boolean(result)}
+            onOpenSettings={() => router.push("/admin")}
           />
           <section className="panel__card panel__card--secondary panel__card--compact">
             <details
-              className="panel__details validation-provider-defaults"
+              id="validation-defaults" tabIndex={-1}
+              className="workspace-disclosure validation-provider-defaults"
               open={Boolean(llmConfigError)}
             >
               <summary className="panel__details-summary">Provider defaults</summary>
@@ -1111,7 +916,9 @@ function ValidationPageContent() {
                           item.isActive ? "is-ready" : item.configured ? "is-ready" : "is-missing"
                         }`}
                         title={item.tooltip}
+                        disabled={isSubmitting}
                         onClick={() => {
+                          if (provider !== item.name) resetValidation();
                           setProvider(item.name);
                           setManualForm((prev) => ({ ...prev, platform: item.name }));
                         }}
@@ -1129,25 +936,19 @@ function ValidationPageContent() {
             </details>
           </section>
           <section
-            ref={syntheticSectionRef}
+            id="validation-synthetic" tabIndex={-1}
             className="panel__card panel__card--primary"
             aria-labelledby="validation-synthetic-heading"
           >
             <div className="panel__header">
-              <h3 id="validation-synthetic-heading">Synthetic validation signal</h3>
+              <h3 id="validation-synthetic-heading">Synthetic validation</h3>
             </div>
-            <div className="panel__subheading">Step 2 · Run synthetic validation</div>
             <p className="panel__step-helper">
-              Create one validation job for the selected item. In-app mode executes immediately;
-              manual entry lets you save a provider result when automatic return is unavailable.
+              A model compares the selected item against the test criteria. Choose manual entry to save a result from another provider.
             </p>
-            <p className="panel__muted">
-              LLM judge validation for fast screening, consistency checks, and copy-vs-copy comparisons.
-            </p>
-            <div className="panel__separator" />
-            <div className="panel__grid validation__grid">
+            <fieldset className="panel__grid validation__grid" disabled={isSubmitting} aria-label="Synthetic test settings">
               <label className="panel__label">
-                <span>Entity type</span>
+                <span>Item type</span>
                 <select
                   className="panel__input"
                   name="validation-entity-type"
@@ -1155,8 +956,7 @@ function ValidationPageContent() {
                   onChange={(event) => {
                     setEntityType(event.target.value as EntityType);
                     setSelectedEntityId("");
-                    setJob(null);
-                    setResult(null);
+                    resetValidation();
                   }}
                 >
                   <option value="experiment_run">Experiment</option>
@@ -1169,9 +969,10 @@ function ValidationPageContent() {
                 <span>Item</span>
                 <select
                   className="panel__input"
+                  id="validation-item"
                   name="validation-entity-id"
                   value={selectedEntityId}
-                  onChange={(event) => setSelectedEntityId(event.target.value)}
+                  onChange={(event) => { resetValidation(); setSelectedEntityId(event.target.value); }}
                 >
                   <option value="">Select</option>
                   {entityOptions.map((option) => (
@@ -1188,6 +989,7 @@ function ValidationPageContent() {
                   value={provider}
                   onChange={(event) => {
                     const selected = event.target.value as ProviderType;
+                    resetValidation();
                     setProvider(selected);
                     setManualForm((prev) => ({ ...prev, platform: selected }));
                   }}
@@ -1253,7 +1055,7 @@ function ValidationPageContent() {
                 <select
                   className="panel__input"
                   value={mode}
-                  onChange={(event) => setMode(event.target.value as ModeType)}
+                  onChange={(event) => { resetValidation(); setMode(event.target.value as ModeType); }}
                 >
                   <option value="in_app_byok">In-app (BYOK)</option>
                   <option value="provider_openai_mcp">ChatGPT provider run</option>
@@ -1262,18 +1064,13 @@ function ValidationPageContent() {
                 </select>
               </label>
               <label className="panel__label">
-                <span>
-                  Model (optional)
-                  {llmConfig?.providers?.[provider]?.is_active ? (
-                    <span className="panel__meta"></span>
-                  ) : null}
-                </span>
+                <span>Model (optional)</span>
                 <input
                   className="panel__input"
                   type="text"
                   list={`validation-models-${provider}`}
                   value={model}
-                  onChange={(event) => setModel(event.target.value)}
+                  onChange={(event) => { resetValidation(); setModel(event.target.value); }}
                   placeholder={`e.g. ${DEFAULT_MODELS[provider]}`}
                 />
                 <datalist id={`validation-models-${provider}`}>
@@ -1282,7 +1079,7 @@ function ValidationPageContent() {
                   ))}
                 </datalist>
               </label>
-            </div>
+            </fieldset>
             <div className="panel__actions panel__actions--priority">
               <button
                 type="button"
@@ -1290,11 +1087,11 @@ function ValidationPageContent() {
                 disabled={!selectedEntityId || isSubmitting}
                 onClick={handleCreateJob}
               >
-                {isSubmitting ? "Working..." : "Create validation"}
+                {pending === "job" ? "Creating…" : "Create validation"}
               </button>
             </div>
             {isProviderIntegrationMode(mode) ? (
-              <section className="panel__notice panel__notice--info">
+              <section id="validation-handoff" tabIndex={-1} className="panel__notice panel__notice--info">
                 <strong>External validation status</strong>
                 <p className="panel__muted">
                   {providerLaunchInfo?.instructions ??
@@ -1348,55 +1145,46 @@ function ValidationPageContent() {
                   >
                     Open provider run
                   </button>
+                  {job && !result && (!providerLaunchInfo || providerLaunchInfo.setup_required) && (
+                    <button type="button" className="panel__action" disabled={isSubmitting}
+                      onClick={retryProvider}>
+                      {pending === "provider" ? "Starting…" : "Retry provider setup"}
+                    </button>
+                  )}
                 </div>
               </section>
             ) : null}
             {status ? (
-              <div className="panel__notice panel__notice--info">{status}</div>
+              <div role="status" className="panel__notice panel__notice--info">{status}</div>
             ) : null}
             {error ? (
-              <div className="panel__notice panel__notice--error">{error}</div>
+              <div role="alert" className="panel__notice panel__notice--error">{error}</div>
             ) : null}
           </section>
 
           <section
-            ref={observedSectionRef}
+            id="validation-observed" tabIndex={-1}
             className="panel__card panel__card--primary"
             aria-labelledby="validation-observed-heading"
           >
             <div className="panel__header">
-              <h3 id="validation-observed-heading">Observed reality signal</h3>
+              <h3 id="validation-observed-heading">Observed results</h3>
             </div>
-            <div className="panel__subheading">Step 3 · Log observed reality</div>
             <p className="panel__step-helper">
-              Record what surfaced on real platforms for real queries to validate synthetic winners
-              against external behavior.
+              Record the query and products you saw on a real platform for the experiment below.
             </p>
-            <p className="panel__muted">
-              Observed reality logging of what actually surfaced on real platforms for real queries.
-            </p>
-            <div className="panel__separator" />
             <div className="panel__form">
-              <div className="panel__meta panel__meta--stack">
-                <span className="panel__muted">
-                  Logged observed signals: {observedLogged}
-                </span>
-                <span className="panel__muted">
-                  Verified runs: {observedVerified} / 10
-                </span>
-                <span className="panel__muted">
-                  Accuracy:{" "}
-                  {observedAccuracy !== null ? `${Math.round(observedAccuracy * 100)}%` : "—"}
-                </span>
-              </div>
-              <div className="progress-bar">
-                <div
-                  className="progress-bar__fill"
-                  style={{
-                    width: `${Math.round(observedProgress * 100)}%`,
-                  }}
-                />
-              </div>
+              {manualSummary ? (
+                <p className="lab-summary">
+                  <strong>{observedLogged} logged · {observedVerified} verified</strong>
+                  {observedVerified > 0 && observedAccuracy !== null && (
+                    <span>{Math.round(observedAccuracy * 100)}% accuracy</span>
+                  )}
+                  {typeof observedUnlockReadyRaw === "boolean" && (
+                    <span>{observedUnlockReady ? "Validation requirements met" : "More validation needed"}</span>
+                  )}
+                </p>
+              ) : <p className="panel__muted">No observation summary available.</p>}
               {manualBrandSummary ? (
                 <div className="panel__meta panel__meta--stack">
                   <span className="panel__muted">
@@ -1416,6 +1204,7 @@ function ValidationPageContent() {
                   <select
                     className="panel__input"
                     name="validation-observed-experiment"
+                    disabled={isSubmitting}
                     value={manualExperimentId}
                     onChange={(event) => setManualExperimentId(event.target.value)}
                   >
@@ -1452,7 +1241,6 @@ function ValidationPageContent() {
                   onChange={(event) => {
                     const selected = event.target.value as ProviderType;
                     setManualForm((prev) => ({ ...prev, platform: selected }));
-                    setProvider(selected);
                   }}
                 >
                     {observedPlatformOptions.map((option) => (
@@ -1535,7 +1323,7 @@ function ValidationPageContent() {
                   onClick={handleLogObservedValidation}
                   disabled={isSubmitting || !manualExperimentId}
                 >
-                  {isSubmitting ? "Logging..." : "Log observed reality signal"}
+                  {pending === "observation" ? "Saving…" : "Save observation"}
                 </button>
               </div>
               {manualStatus ? (
@@ -1548,16 +1336,8 @@ function ValidationPageContent() {
           </section>
 
           <section className="panel__card panel__card--secondary">
-            <div className="panel__header">
-              <h3>Variant comparison</h3>
-            </div>
-            <div className="panel__subheading">Step 4 · Compare outcomes</div>
-            <p className="panel__step-helper">
-              Keep this collapsed by default. Expand when you need side-by-side variant metrics to
-              support the next experiment decision.
-            </p>
-            <details className="panel__details">
-              <summary className="panel__details-summary">Compare variants</summary>
+            <details className="workspace-disclosure" id="validation-comparison" tabIndex={-1}>
+              <summary>Compare variants</summary>
               <p className="panel__muted">
                 Latest per-variant lab metrics for the selected experiment.
               </p>
@@ -1607,27 +1387,25 @@ function ValidationPageContent() {
 
           {isManualFallbackMode(job?.mode) && job?.external_instructions ? (
             <section
-              ref={externalResultSectionRef}
               className="panel__card panel__card--secondary"
               aria-labelledby="validation-external-heading"
             >
               <div className="panel__header">
                 <h3 id="validation-external-heading">External validation instructions</h3>
               </div>
-              <div className="panel__subheading">Supplement · Paste external result</div>
               <p className="panel__step-helper">
                 Use this only when adding a result manually. Submit the provider result to complete
                 the synthetic validation.
               </p>
-              <details className="panel__details">
-                <summary className="panel__details-summary">Open manual instructions</summary>
+              <details className="workspace-disclosure" id="validation-manual" tabIndex={-1}>
+                <summary>Open manual instructions</summary>
                 <pre className="panel__pre">{job.external_instructions}</pre>
                 <div className="panel__grid validation__grid">
                   <label className="panel__label">
                     <span>Provider result</span>
                     <textarea
                       className="panel__textarea"
-                      name="validation-external-result"
+                      id="provider-result" name="validation-external-result"
                       rows={6}
                       value={externalJson}
                       onChange={(event) => setExternalJson(event.target.value)}
@@ -1652,7 +1430,7 @@ function ValidationPageContent() {
                     disabled={!externalJson || isSubmitting}
                     onClick={handleSubmitExternal}
                   >
-                    {isSubmitting ? "Saving..." : "Submit external result"}
+                    {pending === "external" ? "Saving…" : "Submit external result"}
                   </button>
                 </div>
               </details>
@@ -1660,14 +1438,12 @@ function ValidationPageContent() {
           ) : null}
 
           {result ? (
-            <section className="panel__card panel__card--primary">
+            <section id="validation-result" tabIndex={-1} className="panel__card panel__card--primary">
               <div className="panel__header">
                 <h3>Validation result</h3>
               </div>
-              <div className="panel__subheading">Step 5 · Decide next move</div>
               <p className="panel__step-helper">
-                Use the winner signal, confidence, and observed evidence readiness before generating
-                the next experiment variant.
+                This is a synthetic result. Check observations for the same experiment before deciding what to change.
               </p>
               <div className="panel__metrics">
                 <div className="panel__label">
